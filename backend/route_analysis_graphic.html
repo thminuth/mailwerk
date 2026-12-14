@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>E-Mail Proxy and Client: Datenfluss und Routing-Architektur</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+            background-color: #f8f9fa;
+        }
+        h1, h2 {
+            border-bottom: 1px solid #dee2e6;
+            padding-bottom: 0.5rem;
+            color: #2c3e50;
+        }
+        .mermaid {
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            margin: 2rem 0;
+            overflow-x: auto;
+            display: flex;
+            justify-content: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>E-Mail Proxy and Client: Datenfluss und Routing-Architektur</h1>
+    <p>Dieses Dokument visualisiert den Datenfluss zwischen dem Angular-Frontend (Client) und dem Express-Backend (Proxy) als Mermaid-Diagramme. Um Komplexität zu vermeiden, ist die Architektur nach den primären fachlichen Domänen aufgeteilt:</p>
+    
+    <ol>
+        <li>E-Mail-Lesen & Verwaltung (Client API)</li>
+        <li>E-Mail-Download & Synchronisation (Download API)</li>
+        <li>Serverkonfiguration (Config API)</li>
+        <li>E-Mail-Versand (Email Sender API)</li>
+    </ol>
+
+    <hr>
+
+    <h2>1. E-Mail-Lesen & Verwaltung (Client API)</h2>
+    <p>Dieser Bereich ist zuständig für das Abrufen bereits heruntergeladener E-Mails aus der lokalen SQLite-Datenbank des Proxys.</p>
+
+    <div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant UI as Angular UI
+    participant ES as EmailService (Frontend)
+    participant RP as Route: /api/client (Backend)
+    participant C as EmailDownloaderController
+    participant DB as SQLite DB (Proxy)
+
+    UI->>ES: getMailboxes(server)
+    ES->>RP: GET /:server/mailboxes
+    RP->>C: getAvailableMailboxes()
+    C->>DB: Query mailboxes
+    DB-->>C: list of mailboxes
+    C-->>RP: JSON Response
+    RP-->>ES: MailboxResponse
+    ES-->>UI: update mailboxes$
+
+    UI->>ES: getEmailsByMailbox(server, mailbox)
+    ES->>RP: GET /:server/emails/mailbox/:mailbox
+    RP->>C: getEmailsByMailbox()
+    C->>DB: Query emails by mailbox
+    DB-->>C: list of emails
+    C-->>RP: JSON Response
+    RP-->>ES: ServerEmailResponse (mapped to Email[])
+    ES-->>UI: render emails
+
+    UI->>ES: getAttachments(server, emailId)
+    ES->>RP: GET /:server/emails/:emailId/attachments
+    RP->>C: getAttachments()
+    C->>DB: Query attachments by emailId
+    DB-->>C: list of metadata
+    C-->>RP: JSON Response
+    RP-->>ES: { attachments }
+
+    UI->>ES: deleteEmail(server, emailId)
+    ES->>RP: DELETE /:server/emails/:emailId
+    RP->>C: deleteEmail()
+    C->>DB: delete from DB & filesystem (optional IMAP delete)
+    C-->>RP: success
+    RP-->>ES: JSON Response
+    </div>
+
+    <h2>2. E-Mail-Download & IMAP-Synchronisation (Download API)</h2>
+    <p>Dieser Bereich kümmert sich um die Echtzeit-Kommunikation mit dem originären IMAP-Server über den Proxy.</p>
+
+    <div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant UI as Angular UI
+    participant ES as EmailService (Frontend)
+    participant RP as Route: /api/download (Backend)
+    participant C as EmailDownloaderController
+    participant IMAP as Originärer IMAP-Server
+    participant Queue as EmailAnalysisQueue
+
+    UI->>ES: downloadMailboxEmails(server, mailbox)
+    ES->>RP: GET /:mailbox?server=...
+    RP->>C: downloadFromMailbox()
+    C->>IMAP: Connect & Fetch Unseen Emails
+    IMAP-->>C: Stream of Emails
+    C->>C: Parse, save HTML/Attachments to Disk, save to DB
+    C->>Queue: recoverUnfinishedJobs() (Async AI Analysis)
+    C-->>RP: success (count)
+    RP-->>ES: JSON Response
+
+    UI->>ES: fetchOriginalServerMailboxes(server)
+    Note right of UI: Wird fürs "Server Config Reload" genutzt
+    ES->>RP: GET /list-mailboxes?server=...
+    RP->>C: getMailboxesOnServer()
+    C->>IMAP: list()
+    IMAP-->>C: mailboxes structure
+    C-->>RP: JSON Response
+    RP-->>ES: ReloadConfigResponse
+
+    UI->>ES: downloadAllEmails(server)
+    ES->>RP: GET /download-all?server=...
+    RP->>C: downloadAllEmails()
+    C->>IMAP: Iterate all configured mailboxes & Fetch
+    IMAP-->>C: Streams of Emails
+    C-->>RP: success (count)
+    </div>
+
+    <h2>3. Serverkonfiguration (Config API)</h2>
+    <p>Verwaltung der IMAP/SMTP-Server-Anmeldedaten (Master DB).</p>
+
+    <div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant UI as Angular UI
+    participant IS as ImapServerService (Frontend)
+    participant RP as Route: /api/config (Backend)
+    participant C as EmailDownloaderController
+    participant DB as Master SQLite DB (master.db)
+
+    UI->>IS: loadServers() / onInit
+    IS->>RP: GET /settings
+    RP->>C: getConfiguredServers()
+    C->>DB: SELECT * FROM servers
+    DB-->>C: list of configs
+    C-->>RP: JSON Response
+    RP-->>IS: servers[]
+    IS-->>UI: update servers$ subject
+
+    UI->>IS: updateServer(id, updates, mailboxes)
+    IS->>RP: POST /settings
+    RP->>C: saveServerConfig()
+    C->>DB: Update credentials & saved mailboxes
+    C-->>RP: success
+    RP-->>IS: Response
+    IS->>IS: loadServers() (Trigger Reload)
+
+    UI->>IS: deleteServer(name)
+    IS->>RP: DELETE /settings/:name
+    RP->>C: deleteServerConfig()
+    C->>DB: DELETE FROM servers
+    C-->>RP: success
+    </div>
+
+    <h2>4. E-Mail-Versand (Email Sender API)</h2>
+    <p>Dieser Flow sendet E-Mails via SMTP (Nodemailer) über den Proxy.</p>
+
+    <div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant UI as Angular UI
+    participant ES as EmailService (Frontend)
+    participant RP as Route: /api/email (Backend)
+    participant C as EmailSenderController
+    participant SMTP as Originärer SMTP-Server
+
+    UI->>ES: sendEmail(email, attachments[])
+    Note right of UI: Packt FormData samt Dateien
+    ES->>RP: POST /send (Multipart)
+    RP->>RP: Multer speichert temp. Attachments in uploads/
+    RP->>C: sendEmail()
+    C->>SMTP: SMTP Connect (via Nodemailer)
+    C->>SMTP: Send Mail (Text, HTML, Attachments)
+    SMTP-->>C: OK (Message ID)
+    C-->>RP: result {success}
+    RP->>RP: Cleanup uploads/
+    RP-->>ES: JSON Response
+    ES-->>UI: success
+    </div>
+
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        const config = { 
+            startOnLoad: true,
+            theme: 'default',
+            sequence: {
+                showSequenceNumbers: true,
+                actorMargin: 50,
+            }
+        };
+        mermaid.initialize(config);
+    </script>
+</body>
+</html>

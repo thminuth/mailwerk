@@ -1,0 +1,341 @@
+/* ── Tailwind CSS Zinc Design Tokens ─────────────────────────────── */
+:root {
+  --zinc-50: #fafafa;
+  --zinc-100: #f4f4f5;
+  --zinc-200: #e4e4e7;
+  --zinc-300: #d4d4d8;
+  --zinc-400: #a1a1aa;
+  --zinc-500: #71717a;
+  --zinc-600: #52525b;
+  --zinc-700: #3f3f46;
+  --zinc-800: #27272a;
+  --zinc-900: #18181b;
+  --zinc-950: #09090b;
+
+  /* Semantic dot-only accents */
+  --tw-emerald-500: #10b981;
+  --tw-blue-500: #3b82f6;
+  --tw-rose-600: #e11d48;
+  --tw-amber-500: #f59e0b;
+
+  /* App tokens */
+  --app-header-height: 48px;
+  --app-bg: var(--zinc-50);
+  --app-surface: #ffffff;
+  --app-surface-subtle: var(--zinc-50);
+  --app-surface-hover: var(--zinc-100);
+  --app-surface-selected: var(--zinc-100);
+  --app-sidebar-bg: var(--zinc-50);
+  --app-sidebar-border: var(--zinc-200);
+  --app-sidebar-active-bg: #ececef;
+  --app-border-color: var(--zinc-200);
+  --app-border-strong: var(--zinc-300);
+  --app-text-primary: var(--zinc-950);
+  --app-text-secondary: var(--zinc-600);
+  --app-text-muted: var(--zinc-500);
+  --app-primary-color: var(--zinc-900);
+  --app-danger-color: var(--tw-rose-600);
+  --app-success-color: var(--tw-emerald-500);
+  --app-shadow-xs: 0 1px 2px rgba(9, 9, 11, 0.05);
+  --app-shadow-sm: 0 1px 3px rgba(9, 9, 11, 0.06), 0 1px 2px rgba(9, 9, 11, 0.04);
+  --app-scrollbar-thumb: rgba(24, 24, 27, 0.14);
+  --app-scrollbar-thumb-hover: rgba(24, 24, 27, 0.28);
+}
+
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-scrollbar-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--app-scrollbar-thumb);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--app-scrollbar-thumb-hover);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  color: var(--app-text-primary);
+  background: var(--app-bg);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+/* Suchbegriff-Highlight (monochrom) */
+mark.search-hit {
+  background-color: var(--zinc-200);
+  color: var(--zinc-950);
+  font-weight: 600;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* Tailwind UI Monochrome Badge */
+.tw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  background: var(--zinc-100);
+  color: var(--zinc-700);
+  border: 1px solid var(--zinc-200);
+  white-space: nowrap;
+}
+
+.tw-badge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.tw-badge-dot.rose {
+  background: var(--tw-rose-600);
+}
+
+.tw-badge-dot.zinc {
+  background: var(--zinc-500);
+}
+
+.tw-badge-dot.dark {
+  background: var(--zinc-900);
+}
+
+/* ── NG-ZORRO Tailwind Zinc Overrides ────────────────────────────── */
+.ant-btn {
+  border-radius: 6px;
+  font-weight: 500;
+  box-shadow: none;
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous) {
+  background: var(--zinc-900);
+  border-color: var(--zinc-900);
+  color: #ffffff;
+  box-shadow: var(--app-shadow-xs);
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous):hover,
+.ant-btn-primary:not(.ant-btn-dangerous):focus {
+  background: var(--zinc-800);
+  border-color: var(--zinc-800);
+  color: #ffffff;
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous)[disabled] {
+  background: var(--zinc-200);
+  border-color: var(--zinc-200);
+  color: var(--zinc-400);
+}
+
+.ant-btn-default:not(.ant-btn-dangerous) {
+  background: #ffffff;
+  border-color: var(--zinc-200);
+  color: var(--zinc-700);
+  box-shadow: var(--app-shadow-xs);
+}
+
+.ant-btn-default:not(.ant-btn-dangerous):hover,
+.ant-btn-default:not(.ant-btn-dangerous):focus {
+  background: var(--zinc-50);
+  border-color: var(--zinc-300);
+  color: var(--zinc-950);
+}
+
+.ant-btn-text:not(.ant-btn-dangerous) {
+  color: var(--zinc-600);
+}
+
+.ant-btn-text:not(.ant-btn-dangerous):hover,
+.ant-btn-text:not(.ant-btn-dangerous):focus {
+  background: var(--zinc-100);
+  color: var(--zinc-950);
+}
+
+.ant-btn-link {
+  color: var(--zinc-700);
+}
+
+.ant-btn-link:hover {
+  color: var(--zinc-950);
+}
+
+.ant-btn-dangerous.ant-btn-primary {
+  background: var(--tw-rose-600);
+  border-color: var(--tw-rose-600);
+}
+
+.ant-btn-dangerous.ant-btn-text {
+  color: var(--zinc-500);
+}
+
+.ant-btn-dangerous.ant-btn-text:hover {
+  color: var(--tw-rose-600);
+  background: rgba(225, 29, 72, 0.08);
+}
+
+.ant-input,
+.ant-input-affix-wrapper {
+  border-radius: 6px !important;
+  border-color: var(--zinc-200) !important;
+  color: var(--zinc-950);
+  box-shadow: var(--app-shadow-xs);
+}
+
+.ant-input:hover,
+.ant-input-affix-wrapper:hover {
+  border-color: var(--zinc-300) !important;
+}
+
+.ant-input:focus,
+.ant-input-focused,
+.ant-input-affix-wrapper:focus,
+.ant-input-affix-wrapper-focused {
+  border-color: var(--zinc-400) !important;
+  box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.1) !important;
+}
+
+.ant-checkbox-checked .ant-checkbox-inner,
+.ant-radio-checked .ant-radio-inner {
+  background-color: var(--zinc-900);
+  border-color: var(--zinc-900);
+}
+
+.ant-checkbox-wrapper:hover .ant-checkbox-inner,
+.ant-checkbox:hover .ant-checkbox-inner,
+.ant-radio-wrapper:hover .ant-radio-inner {
+  border-color: var(--zinc-900);
+}
+
+.ant-checkbox-indeterminate .ant-checkbox-inner::after {
+  background-color: var(--zinc-900);
+}
+
+.ant-tabs-tab {
+  color: var(--zinc-500);
+}
+
+.ant-tabs-tab:hover,
+.ant-tabs-tab.ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: var(--zinc-950);
+}
+
+.ant-tabs-ink-bar {
+  background: var(--zinc-900);
+}
+
+.ant-dropdown-menu {
+  border-radius: 8px;
+  border: 1px solid var(--zinc-200);
+  box-shadow: 0 8px 24px rgba(9, 9, 11, 0.08);
+  padding: 4px;
+}
+
+.ant-dropdown-menu-item {
+  border-radius: 6px;
+  color: var(--zinc-700);
+  font-size: 13px;
+}
+
+.ant-dropdown-menu-item:hover,
+.ant-dropdown-menu-item-selected {
+  background: var(--zinc-100) !important;
+  color: var(--zinc-950) !important;
+}
+
+.ant-modal-content {
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(9, 9, 11, 0.12);
+}
+
+.ant-card {
+  border-radius: 8px;
+  border-color: var(--zinc-200);
+  box-shadow: var(--app-shadow-xs);
+}
+
+.ant-table-thead > tr > th {
+  background: var(--zinc-50) !important;
+  color: var(--zinc-500) !important;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  border-bottom: 1px solid var(--zinc-200) !important;
+}
+
+.ant-table-tbody > tr > td {
+  border-bottom: 1px solid var(--zinc-100) !important;
+  color: var(--zinc-800);
+}
+
+.ant-table-tbody > tr:hover > td {
+  background: var(--zinc-50) !important;
+}
+
+.ant-spin-dot-item {
+  background-color: var(--zinc-900);
+}
+
+.ant-splitter-bar-dragger:hover::before,
+.ant-splitter-bar-dragger-active::before {
+  background: var(--zinc-300) !important;
+}
+
+/* ── Modern Tailwind Sidebar Menu ────────────────────────────────── */
+.menu-sidebar .ant-menu-light {
+  background: transparent !important;
+  border-inline-end: none !important;
+  color: var(--zinc-700);
+}
+
+.menu-sidebar .ant-menu-item,
+.menu-sidebar .ant-menu-submenu-title {
+  border-radius: 8px;
+  margin-inline: 8px !important;
+  width: calc(100% - 16px) !important;
+  color: var(--zinc-700);
+  font-size: 13px;
+}
+
+.menu-sidebar .ant-menu-item:hover,
+.menu-sidebar .ant-menu-submenu-title:hover,
+.menu-sidebar .ant-menu-submenu-selected > .ant-menu-submenu-title {
+  background-color: var(--zinc-100) !important;
+  color: var(--zinc-950) !important;
+}
+
+.menu-sidebar .ant-menu-light .ant-menu-item-selected {
+  background-color: var(--app-sidebar-active-bg) !important;
+  color: var(--zinc-950) !important;
+  font-weight: 500;
+}
+
+.menu-sidebar .ant-menu-item::after {
+  display: none !important;
+}
+
+.menu-sidebar .ant-menu-item a,
+.menu-sidebar .ant-menu-item-selected a {
+  color: inherit !important;
+}

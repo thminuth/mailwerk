@@ -1,0 +1,28 @@
+# System files
+.DS_Store
+Thumbs.db
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Dependencies
+node_modules/
+
+# Local databases, scratch & debug artifacts
+*.db
+*.sqlite
+artifacts/
+scratch/
+
+# Logs
+*.log
+
+# IDE
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json

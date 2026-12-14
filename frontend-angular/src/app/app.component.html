@@ -1,0 +1,157 @@
+<nz-layout class="app-layout">
+  <nz-sider class="menu-sidebar" nzTheme="light" nzCollapsible nzWidth="252px"
+    nzBreakpoint="md" [(nzCollapsed)]="isCollapsed" [nzTrigger]="null" role="navigation" aria-label="Hauptnavigation">
+    <div class="sidebar-logo" [class.collapsed]="isCollapsed">
+      <div class="logo-mark">
+        <img src="logo.svg" alt="Mailwerk" />
+      </div>
+      @if (!isCollapsed) {
+        <div class="logo-text">
+          <h1>Mailwerk</h1>
+        </div>
+      }
+    </div>
+
+    @if ((currentServer$ | async) || ((servers$ | async)?.length || 0) > 0) {
+    <div class="sidebar-compose-wrap" [class.collapsed]="isCollapsed">
+      <button nz-button nzType="primary" [nzBlock]="!isCollapsed" class="sidebar-compose-btn"
+        (click)="openCompose()" nz-tooltip [nzTooltipTitle]="isCollapsed ? 'Neue Nachricht (c)' : null">
+        <span nz-icon nzType="edit" aria-hidden="true"></span>
+        @if (!isCollapsed) {
+          <span>Neue Nachricht</span>
+        }
+      </button>
+    </div>
+    }
+
+    <div class="sidebar-menu-scroll">
+      @if (!isCollapsed) {
+        <div class="sidebar-section-label">Postfächer</div>
+      }
+      <ul nz-menu nzTheme="light" nzMode="inline" [nzInlineCollapsed]="isCollapsed"
+        class="sidebar-menu">
+        @for (server of servers$ | async; track server.name) {
+        <li nz-submenu nzClose [nzTitle]="titleTpl" nzIcon="database">
+          <ng-template #titleTpl>
+            <span class="server-title" (click)="onServerClick(server.name, $event)"
+              (keydown.enter)="onServerClick(server.name, $event)"
+              tabindex="0" role="button" [attr.aria-label]="'Server öffnen: ' + server.name">
+              <span class="server-title-text">{{ server.name }}</span>
+              @if ((newArrivals$ | async)?.[server.name]; as fresh) {
+                <span class="server-dot fresh" [title]="fresh + ' neue E-Mail(s)'"
+                  aria-label="Neue E-Mails vorhanden"></span>
+              } @else if ((syncStatus$ | async)?.unreadPerServer?.[server.name]; as unread) {
+                <span class="server-dot unread" [title]="unread + ' ungelesene E-Mail(s)'"
+                  aria-label="Ungelesene E-Mails vorhanden"></span>
+              }
+            </span>
+          </ng-template>
+          <ul>
+            <li nz-menu-item nzMatchRouter>
+              <a [routerLink]="['/email', server.name, 'compose']" class="sidebar-link"
+                aria-label="Neue Nachricht verfassen">
+                <span nz-icon nzType="edit" aria-hidden="true"></span>
+                <span>Neue Nachricht</span>
+              </a>
+            </li>
+            @for (mailbox of (serverMailboxes$ | async)?.[server.name]; track $index) {
+            <li nz-menu-item nzMatchRouter>
+              <a [routerLink]="['/email', server.name, 'mailbox']" [queryParams]="{ m: mailbox }" class="sidebar-link">
+                <span nz-icon [nzType]="getMailboxIcon(mailbox)" aria-hidden="true"></span>
+                <span class="mailbox-label">{{ mailbox }}</span>
+              </a>
+            </li>
+            }
+          </ul>
+        </li>
+        }
+
+        <li nz-menu-divider></li>
+
+        <li nz-menu-item nzMatchRouter>
+          <a routerLink="/contacts" class="sidebar-link" aria-label="Kontakte öffnen">
+            <span nz-icon nzType="contacts" aria-hidden="true"></span>
+            <span>Kontakte</span>
+          </a>
+        </li>
+
+        <li nz-submenu nzClose nzTitle="Einstellungen" nzIcon="setting">
+          <ul>
+            <li nz-menu-item nzMatchRouter>
+              <a routerLink="/settings/imap/add" class="sidebar-link">
+                <span nz-icon nzType="plus" aria-hidden="true"></span>
+                <span>Server hinzufügen</span>
+              </a>
+            </li>
+            @for (server of servers$ | async; track server.name) {
+            <li nz-menu-item nzMatchRouter>
+              <a [routerLink]="['/settings/imap', server.id]" class="sidebar-link">
+                <span nz-icon nzType="setting" aria-hidden="true"></span>
+                <span class="mailbox-label">{{ server.name }}</span>
+              </a>
+            </li>
+            }
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </nz-sider>
+
+  <nz-layout class="main-layout">
+    <nz-header role="banner" class="app-header-shell">
+      <div class="app-header">
+        <div class="header-left">
+          <button nz-button nzType="text" class="header-trigger" (click)="isCollapsed = !isCollapsed"
+            aria-label="Seitenmenü umschalten" nz-tooltip nzTooltipTitle="Menü umschalten">
+            <span nz-icon [nzType]="isCollapsed ? 'menu-unfold' : 'menu-fold'" aria-hidden="true"></span>
+          </button>
+          @if (currentServer$ | async; as activeServer) {
+            <span class="header-server-chip">
+              <span nz-icon nzType="database" aria-hidden="true"></span>
+              <span>{{ activeServer }}</span>
+            </span>
+          }
+        </div>
+
+        <div class="header-right" role="status" aria-label="Status und Darstellung">
+          @if (socketConnected$ | async) {
+            <span class="status-pill live" nz-tooltip nzTooltipTitle="Echtzeit-Verbindung aktiv">
+              <span class="status-dot live"></span>Live
+            </span>
+          } @else {
+            <span class="status-pill offline" nz-tooltip nzTooltipTitle="Keine Echtzeit-Verbindung">
+              <span class="status-dot"></span>Offline
+            </span>
+          }
+          @if (syncStatus$ | async; as sync) {
+            <span class="status-pill sync" [class.active]="!sync.idle"
+              nz-tooltip [nzTooltipTitle]="!sync.idle ? (sync.totalPending > 0 ? ('Analyse läuft: ' + sync.totalPending + ' E-Mail(s) offen') : 'Server synchronisiert gerade') : 'Synchronisation bereit'">
+              <span nz-icon nzType="sync" [nzSpin]="!sync.idle" aria-hidden="true"></span>
+              <span>{{ !sync.idle ? (sync.totalPending > 0 ? sync.totalPending + ' offen' : 'Sync…') : 'Bereit' }}</span>
+            </span>
+          }
+
+          <button nz-button nzType="text" nzSize="small" (click)="refreshCurrentView()"
+            aria-label="Ansicht aktualisieren" nz-tooltip nzTooltipTitle="Ansicht aktualisieren">
+            <span nz-icon nzType="reload" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+    </nz-header>
+
+    <nz-content role="main" aria-label="Hauptinhalt" class="app-content">
+      @if (backendError) {
+      <div class="backend-error-bar">
+        <nz-alert nzType="error" nzShowIcon [nzMessage]="backendError" [nzAction]="retryTpl">
+          <ng-template #retryTpl>
+            <button nz-button nzSize="small" (click)="retryBackendConnection()">Erneut versuchen</button>
+          </ng-template>
+        </nz-alert>
+      </div>
+      }
+      <div class="inner-content">
+        <router-outlet></router-outlet>
+      </div>
+    </nz-content>
+  </nz-layout>
+</nz-layout>

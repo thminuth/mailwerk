@@ -1,0 +1,75 @@
+:host {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
+  background: var(--app-bg);
+}
+
+.form-container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.reload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.radio-group-container {
+  margin-bottom: 24px;
+}
+
+.radio-group {
+  width: 100%;
+  display: flex;
+}
+
+.radio-button {
+  flex: 1;
+  text-align: center;
+}
+
+.checkbox-container {
+  display: flex;
+  align-items: flex-end;
+}
+
+.checkbox-item {
+  margin-bottom: 24px;
+}
+
+.actions-row {
+  margin-top: 24px;
+}
+
+.reload-actions {
+  margin-bottom: 16px;
+}
+
+.mailbox-list-container {
+  border: 1px solid var(--app-border-color, #f0f0f0);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 24px;
+  background-color: var(--app-surface-subtle, #fafafa);
+}
+
+.mailbox-list-header {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--app-border-color, #e8e8e8);
+  font-weight: 600;
+}
+
+.mailbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.mailbox-item {
+  display: flex;
+  align-items: center;
+}

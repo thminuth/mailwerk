@@ -1,0 +1,210 @@
+<div class="compose-wrapper" [class.in-modal]="isModal">
+  <nz-page-header [nzGhost]="false">
+    <nz-page-header-title>
+      {{ pageTitle }}
+      @if (lastSavedTime) {
+        <span class="draft-saved-badge">Entwurf gespeichert um {{ lastSavedTime }}</span>
+      }
+    </nz-page-header-title>
+    <nz-page-header-extra>
+      <nz-space>
+        <button *nzSpaceItem nz-button nzType="default" (click)="onDiscard()"
+          aria-label="Entwurf verwerfen">Verwerfen</button>
+        <button *nzSpaceItem nz-button nzType="default" (click)="onSaveDraft()"
+          aria-label="Entwurf speichern">
+          <span nz-icon nzType="save" aria-hidden="true"></span> Entwurf speichern
+        </button>
+        <button *nzSpaceItem nz-button nzType="primary" (click)="onSend()" [disabled]="!form.valid"
+          aria-label="E-Mail senden">
+          <span nz-icon nzType="send" aria-hidden="true"></span> Senden
+        </button>
+      </nz-space>
+    </nz-page-header-extra>
+  </nz-page-header>
+
+  <nz-card role="region" aria-label="E-Mail verfassen Formular">
+    <form nz-form [formGroup]="form" nzLayout="vertical">
+      <nz-form-item>
+        <nz-form-label nzFor="to" nzRequired>
+          <span class="to-label-row">
+            <span>An</span>
+            <button nz-button type="button" nzType="link" nzSize="small" (click)="toggleCcBcc()">
+              {{ showCcBcc ? 'CC / BCC ausblenden' : '+ CC / BCC' }}
+            </button>
+          </span>
+        </nz-form-label>
+        <nz-form-control nzErrorTip="Bitte geben Sie eine gültige E-Mail-Adresse ein.">
+          <input nz-input formControlName="to" id="to" placeholder="empfaenger@beispiel.de"
+            [nzAutocomplete]="contactAuto"
+            (focus)="loadContactSuggestions(form.get('to')?.value || '')"
+            (input)="onRecipientInput($event)" />
+          <nz-autocomplete #contactAuto [nzDefaultActiveFirstOption]="false">
+            @for (contact of contactSuggestions; track contact.id) {
+              <nz-auto-option [nzValue]="contact.email" [nzLabel]="contact.email">
+                @if (contact.name) {
+                  <strong>{{ contact.name }}</strong> &lt;{{ contact.email }}&gt;
+                } @else {
+                  {{ contact.email }}
+                }
+              </nz-auto-option>
+            }
+          </nz-autocomplete>
+        </nz-form-control>
+      </nz-form-item>
+
+      @if (showCcBcc) {
+      <nz-form-item>
+        <nz-form-label nzFor="cc">CC</nz-form-label>
+        <nz-form-control>
+          <input nz-input formControlName="cc" id="cc" placeholder="kopie@beispiel.de (mehrere mit Komma trennen)" />
+        </nz-form-control>
+      </nz-form-item>
+
+      <nz-form-item>
+        <nz-form-label nzFor="bcc">BCC</nz-form-label>
+        <nz-form-control>
+          <input nz-input formControlName="bcc" id="bcc" placeholder="blindkopie@beispiel.de (mehrere mit Komma trennen)" />
+        </nz-form-control>
+      </nz-form-item>
+      }
+
+      <nz-form-item>
+        <nz-form-label nzFor="subject" nzRequired>Betreff</nz-form-label>
+        <nz-form-control nzErrorTip="Bitte geben Sie einen Betreff ein.">
+          <input nz-input formControlName="subject" id="subject" placeholder="Betreff" />
+        </nz-form-control>
+      </nz-form-item>
+
+      <!-- Nachricht mit Formatierungsleiste -->
+      <nz-form-item>
+        <nz-form-label nzFor="content" nzRequired>Nachricht</nz-form-label>
+        <nz-form-control nzErrorTip="Bitte geben Sie einen Nachrichtentext ein.">
+          <div class="editor-shell">
+            <div class="editor-toolbar" role="toolbar" aria-label="Textformatierung">
+              <button nz-button type="button" nzType="text" nzSize="small" (click)="applyFormat('bold')"
+                nz-tooltip nzTooltipTitle="Fett" aria-label="Fett">
+                <span nz-icon nzType="bold" aria-hidden="true"></span>
+              </button>
+              <button nz-button type="button" nzType="text" nzSize="small" (click)="applyFormat('italic')"
+                nz-tooltip nzTooltipTitle="Kursiv" aria-label="Kursiv">
+                <span nz-icon nzType="italic" aria-hidden="true"></span>
+              </button>
+              <button nz-button type="button" nzType="text" nzSize="small" (click)="applyFormat('underline')"
+                nz-tooltip nzTooltipTitle="Unterstrichen" aria-label="Unterstrichen">
+                <span nz-icon nzType="underline" aria-hidden="true"></span>
+              </button>
+              <nz-divider nzType="vertical"></nz-divider>
+              <button nz-button type="button" nzType="text" nzSize="small" (click)="applyFormat('insertUnorderedList')"
+                nz-tooltip nzTooltipTitle="Aufzählung" aria-label="Aufzählung">
+                <span nz-icon nzType="unordered-list" aria-hidden="true"></span>
+              </button>
+              <button nz-button type="button" nzType="text" nzSize="small" (click)="applyFormat('insertOrderedList')"
+                nz-tooltip nzTooltipTitle="Nummerierte Liste" aria-label="Nummerierte Liste">
+                <span nz-icon nzType="ordered-list" aria-hidden="true"></span>
+              </button>
+              <nz-divider nzType="vertical"></nz-divider>
+              <button nz-button type="button" nzType="text" nzSize="small" (click)="insertLink()"
+                nz-tooltip nzTooltipTitle="Link einfügen" aria-label="Link einfügen">
+                <span nz-icon nzType="link" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div #editor contenteditable="true" id="content" class="editor-content"
+              role="textbox" aria-multiline="true" aria-label="E-Mail Nachrichtentext"
+              [innerHTML]="initialContent" (input)="onContentChange($event)"></div>
+          </div>
+        </nz-form-control>
+      </nz-form-item>
+
+      <!-- KI-Übersetzung -->
+      <nz-form-item>
+        <nz-form-label>KI-Übersetzung</nz-form-label>
+        <nz-form-control>
+          <div class="translation-box">
+            <div class="translation-settings">
+              @for (lang of availableLanguages; track lang.code) {
+                <label nz-checkbox
+                  [ngModel]="selectedTargetLanguages.includes(lang.code)"
+                  (ngModelChange)="onLanguageToggle(lang.code, $event)"
+                  [ngModelOptions]="{standalone: true}">
+                  {{ lang.label }}
+                </label>
+              }
+              <button nz-button type="button" nzType="default" nzSize="small" (click)="translateText()"
+                [nzLoading]="translating" aria-label="Text übersetzen">
+                <span nz-icon nzType="translation" aria-hidden="true"></span> Übersetzen
+              </button>
+            </div>
+
+            @if (showTranslationPanel && translations.length > 0) {
+              <div class="translation-output-label">Übersetzungsvorschau (zum Senden auswählen)</div>
+              <nz-radio-group class="translation-group" [(ngModel)]="selectedTranslationCode"
+                [ngModelOptions]="{standalone: true}">
+                <label class="translation-option-label" nz-radio [nzValue]="null">Original ohne Übersetzung</label>
+                @for (t of translations; track t.code) {
+                  <div class="translation-option">
+                    <label nz-radio [nzValue]="t.code">{{ t.language }}</label>
+                    <div class="translation-output">{{ t.text }}</div>
+                  </div>
+                }
+              </nz-radio-group>
+            }
+          </div>
+        </nz-form-control>
+      </nz-form-item>
+
+      @if (originalAttachments.length > 0) {
+        <nz-form-item>
+          <nz-form-label>Originalanhänge</nz-form-label>
+          <nz-form-control>
+            <label nz-checkbox [(ngModel)]="includeOriginalAttachments" [ngModelOptions]="{standalone: true}">
+              {{ originalAttachments.length }} Originalanhang/-anhänge mitsenden
+            </label>
+            @if (includeOriginalAttachments) {
+              <div class="original-attachments-list">
+                <nz-space nzDirection="vertical">
+                  @for (att of originalAttachments; track att.id) {
+                    <div *nzSpaceItem class="original-attachment-item">
+                      <span nz-icon nzType="file" aria-hidden="true"></span>
+                      <span>{{ att.filename }}</span>
+                      <span class="attachment-chip-size">({{ (att.size / 1024) | number:'1.0-1' }} KB)</span>
+                    </div>
+                  }
+                </nz-space>
+              </div>
+            }
+          </nz-form-control>
+        </nz-form-item>
+      }
+
+      <!-- Anhänge mit Drag-&-Drop -->
+      <nz-form-item>
+        <nz-form-label>Anhänge</nz-form-label>
+        <nz-form-control>
+          <div class="drop-zone" [class.dragging]="isDraggingFile"
+            (dragover)="onDragOver($event)" (dragleave)="onDragLeave($event)" (drop)="onFileDrop($event)">
+            <nz-space nzWrap nzAlign="center">
+              <button *nzSpaceItem nz-button type="button" nzType="default" (click)="fileInput.click()"
+                aria-label="Datei anhängen">
+                <span nz-icon nzType="upload" aria-hidden="true"></span> Datei anhängen
+              </button>
+              <span *nzSpaceItem class="drop-hint">oder Dateien hierher ziehen</span>
+              <input #fileInput type="file" multiple hidden (change)="onFileSelected($event)"
+                aria-hidden="true" tabindex="-1">
+
+              @for (file of attachments; track $index; let i = $index) {
+              <div *nzSpaceItem class="attachment-chip" role="listitem">
+                <span nz-icon nzType="paper-clip" aria-hidden="true"></span>
+                <span class="attachment-chip-name">{{ file.name }}</span>
+                <span class="attachment-chip-size">({{ (file.size / 1024) | number:'1.0-1' }} KB)</span>
+                <span nz-icon nzType="close" class="attachment-chip-remove"
+                  (click)="removeAttachment(i)" (keydown.enter)="removeAttachment(i)" role="button" tabindex="0"
+                  [attr.aria-label]="'Anhang entfernen: ' + file.name"></span>
+              </div>
+              }
+            </nz-space>
+          </div>
+        </nz-form-control>
+      </nz-form-item>
+    </form>
+  </nz-card>
+</div>

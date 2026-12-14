@@ -1,0 +1,156 @@
+<div class="form-container" role="main" aria-label="E-Mail-Server Konfiguration">
+  <nz-card [nzTitle]="isEditMode ? 'E-Mail-Server bearbeiten' : 'E-Mail-Server hinzufügen'" role="region"
+    aria-label="Server Formular">
+    <form nz-form [formGroup]="form" (ngSubmit)="onSubmit()" nzLayout="vertical" aria-label="E-Mail-Server Daten">
+
+      <!-- Allgemeine Einstellungen -->
+      <nz-form-item>
+        <nz-form-label nzRequired nzFor="server-name">Anzeigename</nz-form-label>
+        <nz-form-control nzErrorTip="Bitte geben Sie einen Namen ein.">
+          <input nz-input formControlName="name" id="server-name" placeholder="z. B. Arbeit oder Privat"
+            aria-required="true" />
+        </nz-form-control>
+      </nz-form-item>
+
+      <nz-form-item>
+        <nz-form-control>
+          <label nz-checkbox formControlName="isDefault">Als Standard-Server festlegen</label>
+        </nz-form-control>
+      </nz-form-item>
+
+      <nz-tabs>
+        <nz-tab nzTitle="Posteingang (IMAP)">
+          <div>
+            <nz-form-item>
+              <nz-form-label nzRequired>IMAP-Host</nz-form-label>
+              <nz-form-control nzErrorTip="Bitte geben Sie einen Host ein.">
+                <input nz-input formControlName="host" placeholder="imap.beispiel.de" />
+              </nz-form-control>
+            </nz-form-item>
+            <div nz-row [nzGutter]="16">
+              <div nz-col [nzSpan]="12">
+                <nz-form-item>
+                  <nz-form-label nzRequired>Port</nz-form-label>
+                  <nz-form-control nzErrorTip="Bitte geben Sie einen Port ein.">
+                    <input nz-input type="number" formControlName="port" placeholder="993" />
+                  </nz-form-control>
+                </nz-form-item>
+              </div>
+              <div nz-col [nzSpan]="12" class="checkbox-container">
+                <nz-form-item class="checkbox-item">
+                  <nz-form-control>
+                    <label nz-checkbox formControlName="secure">SSL/TLS verwenden</label>
+                  </nz-form-control>
+                </nz-form-item>
+              </div>
+            </div>
+            <nz-form-item>
+              <nz-form-label nzRequired>Benutzername</nz-form-label>
+              <nz-form-control nzErrorTip="Bitte geben Sie einen Benutzernamen ein.">
+                <input nz-input formControlName="user" placeholder="benutzer@beispiel.de" />
+              </nz-form-control>
+            </nz-form-item>
+            <nz-form-item>
+              <nz-form-label>Passwort</nz-form-label>
+              <nz-form-control>
+                <nz-input-password>
+                  <input nz-input type="password" formControlName="pass"
+                    placeholder="Neues Passwort eingeben oder leer lassen" autocomplete="new-password" />
+                </nz-input-password>
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </nz-tab>
+
+        <nz-tab nzTitle="Postausgang (SMTP)">
+          <div>
+            <nz-form-item>
+              <nz-form-label nzRequired>SMTP-Host</nz-form-label>
+              <nz-form-control nzErrorTip="Bitte geben Sie einen Host ein.">
+                <input nz-input formControlName="smtp_host" placeholder="smtp.beispiel.de" />
+              </nz-form-control>
+            </nz-form-item>
+            <div nz-row [nzGutter]="16">
+              <div nz-col [nzSpan]="12">
+                <nz-form-item>
+                  <nz-form-label nzRequired>Port</nz-form-label>
+                  <nz-form-control nzErrorTip="Bitte geben Sie einen Port ein.">
+                    <input nz-input type="number" formControlName="smtp_port" placeholder="465" />
+                  </nz-form-control>
+                </nz-form-item>
+              </div>
+              <div nz-col [nzSpan]="12" class="checkbox-container">
+                <nz-form-item class="checkbox-item">
+                  <nz-form-control>
+                    <label nz-checkbox formControlName="smtp_secure">SSL/TLS verwenden</label>
+                  </nz-form-control>
+                </nz-form-item>
+              </div>
+            </div>
+            <nz-form-item>
+              <nz-form-label nzRequired>Benutzername</nz-form-label>
+              <nz-form-control nzErrorTip="Bitte geben Sie einen Benutzernamen ein.">
+                <input nz-input formControlName="smtp_user" placeholder="benutzer@beispiel.de" />
+              </nz-form-control>
+            </nz-form-item>
+            <nz-form-item>
+              <nz-form-label>Passwort</nz-form-label>
+              <nz-form-control>
+                <nz-input-password>
+                  <input nz-input type="password" formControlName="smtp_pass"
+                    placeholder="Neues Passwort eingeben oder leer lassen" autocomplete="new-password" />
+                </nz-input-password>
+              </nz-form-control>
+            </nz-form-item>
+          </div>
+        </nz-tab>
+      </nz-tabs>
+
+      <!-- Mailbox Auswahl (nur im Bearbeitungsmodus) -->
+      @if (isEditMode) {
+      <nz-divider nzText="Mailbox-Auswahl" nzOrientation="left"></nz-divider>
+      <div class="reload-actions">
+        <button nz-button type="button" [nzLoading]="reloading" (click)="onReloadConfig()" class="reload-btn">
+          <span nz-icon nzType="reload" aria-hidden="true"></span>
+          <span>Konfiguration &amp; Mailboxen neu laden</span>
+        </button>
+      </div>
+
+      @if (mailboxesLoaded && mailboxOptions.length > 0) {
+      <div class="mailbox-list-container">
+        <div class="mailbox-list-header">
+          <label nz-checkbox [(ngModel)]="allMailboxesChecked" (ngModelChange)="onAllChecked($event)"
+            [nzIndeterminate]="indeterminate" [ngModelOptions]="{standalone: true}">
+            Alle auswählen
+          </label>
+        </div>
+        <div class="mailbox-grid">
+          @for (option of mailboxOptions; track option.value) {
+          <div class="mailbox-item">
+            <label nz-checkbox [(ngModel)]="option.checked" (ngModelChange)="updateAllChecked()"
+              [ngModelOptions]="{standalone: true}">
+              {{ option.label }}
+            </label>
+          </div>
+          }
+        </div>
+      </div>
+      }
+      }
+
+      <!-- Aktionen -->
+      <div nz-row nzJustify="end" [nzGutter]="8" class="actions-row">
+        <div nz-col>
+          @if (isEditMode) {
+          <button type="button" nz-button nzDanger [nzLoading]="loading" (click)="onDelete()"
+            aria-label="Server-Konfiguration löschen">Löschen</button>
+          }
+        </div>
+        <div nz-col>
+          <button nz-button nzType="primary" type="submit" [nzLoading]="loading"
+            aria-label="Konfiguration speichern">Konfiguration speichern</button>
+        </div>
+      </div>
+    </form>
+  </nz-card>
+</div>

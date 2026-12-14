@@ -1,0 +1,80 @@
+{
+  "name": "mailwerk",
+  "version": "1.0.0",
+  "description": "Mailwerk – Lokaler KI-Mail-Client",
+  "author": "t70labs",
+  "main": "main.js",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "build:prod": "ng build --configuration production",
+    "watch": "ng build --watch --configuration production",
+    "test": "ng test",
+    "electron": "electron .",
+    "electron:dev": "concurrently \"npm start\" \"wait-on http://localhost:4200 && cross-env NODE_ENV=development electron .\"",
+    "electron:prod": "concurrently \"ng serve --configuration production\" \"wait-on http://localhost:4200 && cross-env NODE_ENV=development electron .\"",
+    "electron:build": "ng build --configuration production --base-href ./ && electron .",
+    "electron:dist": "ng build --configuration production --base-href ./ && electron-builder build --mac",
+    "electron:pack": "ng build --configuration production --base-href ./ && electron-builder build --mac --dir"
+  },
+  "private": true,
+  "dependencies": {
+    "@angular/animations": "^22.2.6",
+    "@angular/common": "^22.2.6",
+    "@angular/compiler": "^22.1.0",
+    "@angular/core": "^22.2.6",
+    "@angular/forms": "^22.2.6",
+    "@angular/platform-browser": "^22.2.6",
+    "@angular/platform-browser-dynamic": "^22.2.6",
+    "@angular/router": "^22.2.6",
+    "ng-zorro-antd": "22.2.0",
+    "ngx-socket-io": "^4.11.1",
+    "rxjs": "~7.8.2",
+    "tslib": "^2.9.1",
+    "zone.js": "~0.16.3"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "^22.2.7",
+    "@angular/cli": "^22.2.7",
+    "@angular/compiler-cli": "^22.2.6",
+    "concurrently": "^10.0.7",
+    "cross-env": "^10.1.0",
+    "electron": "^45.3.1",
+    "electron-builder": "^26.18.0",
+    "ts-morph": "^28.0.0",
+    "typescript": "~6.0.3",
+    "wait-on": "^9.5.1"
+  },
+  "build": {
+    "appId": "com.mailwerk.app",
+    "productName": "Mailwerk",
+    "copyright": "Copyright © 2026",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/email-client-ngz/browser/**/*",
+      "main.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "public/logo.png"
+    },
+    "mac": {
+      "icon": "public/logo.png",
+      "category": "public.app-category.productivity"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Mailwerk"
+    }
+  }
+}

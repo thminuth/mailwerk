@@ -1,0 +1,594 @@
+<div class="inbox-shell" [class.compact-density]="density === 'compact'">
+  @if (windowWidth >= 640) {
+  <nz-splitter class="inbox-splitter" (nzResizeEnd)="onSplitterResizeEnd($event)">
+    <nz-splitter-panel [nzDefaultSize]="splitterListSize" nzMin="280" nzMax="60%">
+      <ng-container *ngTemplateOutlet="emailListTpl"></ng-container>
+    </nz-splitter-panel>
+    <nz-splitter-panel>
+      <ng-container *ngTemplateOutlet="emailDetailTpl"></ng-container>
+    </nz-splitter-panel>
+  </nz-splitter>
+  } @else {
+    @if (!selectedEmail) {
+      <ng-container *ngTemplateOutlet="emailListTpl"></ng-container>
+    } @else {
+      <ng-container *ngTemplateOutlet="emailDetailTpl"></ng-container>
+    }
+  }
+</div>
+
+<!-- ═══ Email List Template ═══ -->
+<ng-template #emailListTpl>
+  <section class="list-pane" role="region" aria-label="E-Mail Liste">
+    <div class="list-header">
+      <div class="list-title-row">
+        <div class="list-title-group">
+          <h2 class="list-title">{{ pageTitle }}</h2>
+          @if (total > 0) {
+            <span class="list-count">{{ total }}</span>
+          }
+        </div>
+        <div class="list-header-tools">
+          <button nz-button nzType="text" nzSize="small" nz-dropdown [nzDropdownMenu]="sortMenu"
+            nz-tooltip nzTooltipTitle="Sortierung" aria-label="Sortierung wählen">
+            <span nz-icon nzType="sort-ascending" aria-hidden="true"></span>
+          </button>
+          <nz-dropdown-menu #sortMenu="nzDropdownMenu">
+            <ul nz-menu>
+              <li nz-menu-item [nzSelected]="sortMode === 'newest'" (click)="setSortMode('newest')">Neueste zuerst</li>
+              <li nz-menu-item [nzSelected]="sortMode === 'oldest'" (click)="setSortMode('oldest')">Älteste zuerst</li>
+              <li nz-menu-item [nzSelected]="sortMode === 'priority'" (click)="setSortMode('priority')">Nach Priorität</li>
+            </ul>
+          </nz-dropdown-menu>
+
+          <button nz-button nzType="text" nzSize="small" (click)="toggleDensity()"
+            nz-tooltip [nzTooltipTitle]="density === 'compact' ? 'Ansicht: Komfortabel' : 'Ansicht: Kompakt'"
+            aria-label="Listen-Dichte umschalten">
+            <span nz-icon nzType="column-height" aria-hidden="true"></span>
+          </button>
+
+          <button nz-button nzType="text" nzSize="small" (click)="openShortcutsModal()"
+            nz-tooltip nzTooltipTitle="Tastaturkürzel (?)" aria-label="Tastaturkürzel anzeigen">
+            <span nz-icon nzType="question-circle" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      @if (currentServer) {
+      <div class="search-row">
+        <nz-input-wrapper class="mail-search" [nzAllowClear]="true" (nzClear)="clearSearch()">
+          <span nzInputPrefix class="mail-search-icon"><span nz-icon nzType="search" aria-hidden="true"></span></span>
+          <input #searchInput nz-input
+            [placeholder]="searchScope === 'server' ? 'Server durchsuchen… (/)' : 'Ordner durchsuchen… (/)'"
+            [ngModel]="searchQuery" (ngModelChange)="onSearchInput($event)" aria-label="E-Mails durchsuchen" />
+        </nz-input-wrapper>
+        <button nz-button nzSize="small" [nzType]="searchScope === 'server' ? 'primary' : 'default'"
+          (click)="setSearchScope(searchScope === 'mailbox' ? 'server' : 'mailbox')"
+          nz-tooltip [nzTooltipTitle]="searchScope === 'server' ? 'Suche: Gesamter Server' : 'Suche: Nur aktueller Ordner'"
+          aria-label="Suchbereich umschalten">
+          <span nz-icon [nzType]="searchScope === 'server' ? 'global' : 'folder'" aria-hidden="true"></span>
+        </button>
+      </div>
+      }
+
+      <!-- Quick Filter Chips -->
+      @if (emails.length > 0) {
+      <div class="quick-filters" role="group" aria-label="Schnellfilter">
+        <button type="button" class="filter-chip" [class.active]="activeFilter === 'all'"
+          (click)="setQuickFilter('all')">Alle</button>
+        <button type="button" class="filter-chip" [class.active]="activeFilter === 'unread'"
+          (click)="setQuickFilter('unread')">
+          Ungelesen
+          @if (unreadCount > 0) {
+            <span class="filter-badge">{{ unreadCount }}</span>
+          }
+        </button>
+        <button type="button" class="filter-chip" [class.active]="activeFilter === 'starred'"
+          (click)="setQuickFilter('starred')">Stern</button>
+        <button type="button" class="filter-chip" [class.active]="activeFilter === 'action'"
+          (click)="setQuickFilter('action')">
+          @if (actionCount > 0) {
+            <span class="tw-badge-dot rose"></span>
+          }
+          Aktion
+          @if (actionCount > 0) {
+            <span class="filter-badge">{{ actionCount }}</span>
+          }
+        </button>
+        <button type="button" class="filter-chip" [class.active]="activeFilter === 'attachments'"
+          (click)="setQuickFilter('attachments')">Anhänge</button>
+      </div>
+      }
+
+      @if (filteredEmails.length > 0) {
+      <div class="selection-toolbar" [class.has-selection]="selectedEmails.size > 0">
+        <div class="selection-toolbar-left">
+          <label nz-checkbox [nzChecked]="isAllSelected" [nzIndeterminate]="isIndeterminate"
+            (nzCheckedChange)="selectAllEmails($event)">
+            <span class="selection-label">
+              @if (selectedEmails.size > 0) {
+                <strong>{{ selectedEmails.size }}</strong> gewählt
+              } @else {
+                Alle
+              }
+            </span>
+          </label>
+        </div>
+        @if (selectedEmails.size > 0) {
+        <div class="selection-toolbar-actions">
+          <button nz-button nzType="text" nzSize="small" [disabled]="processingBulkAction"
+            (click)="markSelectedReadState(true)" nz-tooltip nzTooltipTitle="Als gelesen markieren"
+            aria-label="Ausgewählte als gelesen markieren">
+            <span nz-icon nzType="eye" aria-hidden="true"></span>
+          </button>
+          <button nz-button nzType="text" nzSize="small" [disabled]="processingBulkAction"
+            (click)="markSelectedReadState(false)" nz-tooltip nzTooltipTitle="Als ungelesen markieren"
+            aria-label="Ausgewählte als ungelesen markieren">
+            <span nz-icon nzType="eye-invisible" aria-hidden="true"></span>
+          </button>
+          @if (availableMailboxes.length > 0) {
+            <button nz-button nzType="text" nzSize="small" [disabled]="processingBulkAction"
+              nz-dropdown [nzDropdownMenu]="bulkMoveMenu" nz-tooltip nzTooltipTitle="Verschieben"
+              aria-label="Ausgewählte verschieben">
+              <span nz-icon nzType="folder-open" aria-hidden="true"></span>
+            </button>
+            <nz-dropdown-menu #bulkMoveMenu="nzDropdownMenu">
+              <ul nz-menu class="move-menu-list">
+                @for (mb of availableMailboxes; track mb) {
+                  <li nz-menu-item (click)="moveSelectedEmails(mb)">{{ mb }}</li>
+                }
+              </ul>
+            </nz-dropdown-menu>
+          }
+          <button nz-button nzType="text" nzDanger nzSize="small" [disabled]="processingBulkAction"
+            (click)="deleteSelectedEmails()" nz-tooltip nzTooltipTitle="Ausgewählte löschen"
+            aria-label="Ausgewählte löschen">
+            <span nz-icon nzType="delete" aria-hidden="true"></span>
+          </button>
+          <button nz-button nzType="text" nzSize="small" (click)="clearSelection()"
+            nz-tooltip nzTooltipTitle="Auswahl aufheben" aria-label="Auswahl aufheben">
+            <span nz-icon nzType="close" aria-hidden="true"></span>
+          </button>
+        </div>
+        }
+      </div>
+      }
+    </div>
+
+    <div #listScroll class="list-scroll" (scroll)="onListScroll($event)">
+      @if (loading && emails.length === 0) {
+        <div class="skeleton-list">
+          @for (item of skeletonItems; track item) {
+            <div class="skeleton-item">
+              <nz-skeleton [nzActive]="true" [nzParagraph]="{ rows: 2 }"></nz-skeleton>
+            </div>
+          }
+        </div>
+      } @else if (filteredEmails.length === 0) {
+        <div class="empty-list">
+          <nz-empty [nzNotFoundContent]="activeFilter !== 'all' ? 'Keine E-Mails für diesen Filter' : 'Keine E-Mails gefunden'"></nz-empty>
+          @if (activeFilter !== 'all') {
+            <button nz-button nzSize="small" (click)="setQuickFilter('all')">Filter zurücksetzen</button>
+          }
+        </div>
+      } @else {
+        @for (group of groupedEmails; track group.label) {
+          <div class="date-group-header">{{ group.label }}</div>
+          @for (email of group.emails; track email.id) {
+            <div class="email-list-item"
+              [class.selected]="selectedEmail?.id === email.id"
+              [class.unread]="!email.isRead"
+              (click)="selectEmail(email)"
+              (keydown.enter)="selectEmail(email)"
+              tabindex="0" role="button" [attr.aria-label]="'E-Mail lesen: ' + email.subject">
+
+              <div class="email-left-col" (click)="$event.stopPropagation()">
+                <label nz-checkbox class="email-checkbox" [nzChecked]="selectedEmails.has(email.id)"
+                  (nzCheckedChange)="toggleSelectEmail(email.id, $event)"
+                  [attr.aria-label]="'E-Mail auswählen: ' + email.subject"></label>
+              </div>
+
+              <div class="email-item-content">
+                <div class="email-row-top">
+                  <span class="email-sender-group">
+                    @if (!email.isRead) {
+                      <span class="unread-dot" title="Ungelesen"></span>
+                    }
+                    <span class="email-sender" [innerHTML]="formatSenderName(email.from) | highlight:searchQuery"></span>
+                  </span>
+
+                  <span class="email-meta">
+                    <span class="hover-actions" (click)="$event.stopPropagation()">
+                      <button nz-button nzType="text" nzSize="small" class="hover-btn"
+                        (click)="toggleReadState(email, $event)"
+                        [title]="email.isRead ? 'Als ungelesen markieren' : 'Als gelesen markieren'"
+                        [attr.aria-label]="email.isRead ? 'Als ungelesen markieren' : 'Als gelesen markieren'">
+                        <span nz-icon [nzType]="email.isRead ? 'eye-invisible' : 'eye'" aria-hidden="true"></span>
+                      </button>
+                      <button nz-button nzType="text" nzSize="small" class="hover-btn"
+                        (click)="toggleStar(email, $event)"
+                        [title]="email.isStarred ? 'Stern entfernen' : 'Stern setzen'"
+                        [attr.aria-label]="email.isStarred ? 'Stern entfernen' : 'Stern setzen'">
+                        <span nz-icon nzType="star" [nzTheme]="email.isStarred ? 'fill' : 'outline'"
+                          [class.starred]="email.isStarred" aria-hidden="true"></span>
+                      </button>
+                      <button nz-button nzType="text" nzSize="small" nzDanger class="hover-btn"
+                        (click)="deleteEmailItem(email, $event)"
+                        title="Löschen" aria-label="E-Mail löschen">
+                        <span nz-icon nzType="delete" aria-hidden="true"></span>
+                      </button>
+                    </span>
+
+                    <span class="static-meta">
+                      @if (email.isStarred) {
+                        <span nz-icon nzType="star" nzTheme="fill" class="meta-icon starred" title="Mit Stern"></span>
+                      }
+                      @if (email.aiTranslated) {
+                        <span nz-icon nzType="translation" class="meta-icon" title="Übersetzung verfügbar"></span>
+                      }
+                      @if (email.hasAttachments) {
+                        <span nz-icon nzType="paper-clip" class="meta-icon" title="Enthält Anhänge"></span>
+                      }
+                      <span class="email-date">{{ formatSmartDate(email.timestamp) }}</span>
+                    </span>
+                  </span>
+                </div>
+
+                <div class="email-subject" [innerHTML]="email.subject | highlight:searchQuery"></div>
+
+                <div class="email-preview"
+                  [nz-tooltip]="email.summary || null"
+                  [innerHTML]="(email.summary || email.preview || 'Vorschau…') | highlight:searchQuery">
+                </div>
+
+                @if (email.actionRequired || email.aiPriority?.toLowerCase() === 'hoch' || email.labels.length) {
+                <div class="email-tags">
+                  @if (email.actionRequired) {
+                    <span class="tw-badge"><span class="tw-badge-dot rose"></span>Aktion</span>
+                  }
+                  @if (email.aiPriority && email.aiPriority.toLowerCase() === 'hoch') {
+                    <span class="tw-badge"><span class="tw-badge-dot dark"></span>Hoch</span>
+                  }
+                  @for (label of (email.labels || []).slice(0, 2); track label) {
+                    @if (label !== 'Keine Kategorie') {
+                      <span class="tw-badge">{{ label }}</span>
+                    }
+                  }
+                </div>
+                }
+              </div>
+            </div>
+          }
+        }
+
+        @if (loading && emails.length > 0) {
+          <div class="loading-more">
+            <nz-spin nzSimple nzSize="small"></nz-spin>
+            <span>Weitere E-Mails werden geladen…</span>
+          </div>
+        } @else if (!loading && !isSearchMode && hasMore && emails.length < total) {
+          <div class="loading-more">
+            <button nz-button nzType="link" nzSize="small" (click)="loadMoreEmails()">
+              Weitere laden ({{ emails.length }} / {{ total }})
+            </button>
+          </div>
+        }
+      }
+      <div #scrollObserver class="scroll-anchor"></div>
+    </div>
+  </section>
+</ng-template>
+
+<!-- ═══ Email Detail Template ═══ -->
+<ng-template #emailDetailTpl>
+  @if (selectedEmail) {
+  <section class="detail-pane" role="region" aria-label="E-Mail Detailansicht">
+    <!-- Calm Monochrome Action Toolbar -->
+    <div class="detail-toolbar">
+      <button nz-button nzType="text" nzSize="small" (click)="unselectEmail()" title="Schließen (Esc)" aria-label="Zurück zur Liste">
+        <span nz-icon nzType="arrow-left" aria-hidden="true"></span>
+      </button>
+      <button nz-button nzType="primary" nzSize="small" (click)="replyToEmail()" nz-tooltip nzTooltipTitle="Antworten (r)">
+        <span nz-icon nzType="rollback" aria-hidden="true"></span> Antworten
+      </button>
+      <button nz-button nzType="text" nzSize="small" (click)="generateSmartReplies()" [nzLoading]="loadingSmartReplies"
+        nz-tooltip nzTooltipTitle="KI-Antwortvorschläge erzeugen">
+        <span nz-icon nzType="robot" aria-hidden="true"></span> Vorschläge
+      </button>
+      <button nz-button nzType="text" nzSize="small" (click)="forwardEmail()" nz-tooltip nzTooltipTitle="Weiterleiten (f)">
+        <span nz-icon nzType="enter" aria-hidden="true"></span> Weiterleiten
+      </button>
+      <button nz-button nzType="text" nzSize="small" (click)="toggleStar(selectedEmail)" nz-tooltip nzTooltipTitle="Stern (s)">
+        <span nz-icon nzType="star" [nzTheme]="selectedEmail.isStarred ? 'fill' : 'outline'"
+          [class.starred]="selectedEmail.isStarred" aria-hidden="true"></span>
+        {{ selectedEmail.isStarred ? 'Mit Stern' : 'Stern' }}
+      </button>
+      @if (availableMailboxes.length > 0) {
+      <button nz-button nzType="text" nzSize="small" nz-dropdown [nzDropdownMenu]="moveMenu">
+        <span nz-icon nzType="folder-open" aria-hidden="true"></span> Verschieben <span nz-icon nzType="down" aria-hidden="true"></span>
+      </button>
+      <nz-dropdown-menu #moveMenu="nzDropdownMenu">
+        <ul nz-menu class="move-menu-list">
+          @for (mb of availableMailboxes; track mb) {
+          <li nz-menu-item (click)="moveSelectedToMailbox(mb)">{{ mb }}</li>
+          }
+        </ul>
+      </nz-dropdown-menu>
+      }
+      <button nz-button nzType="text" nzDanger nzSize="small" (click)="deleteCurrentEmail()" nz-tooltip nzTooltipTitle="Löschen (Entf)">
+        <span nz-icon nzType="delete" aria-hidden="true"></span> Löschen
+      </button>
+      <button nz-button nzType="text" nzSize="small" nz-dropdown [nzDropdownMenu]="moreMenu"
+        aria-label="Weitere Aktionen">
+        <span nz-icon nzType="ellipsis" aria-hidden="true"></span>
+      </button>
+      <nz-dropdown-menu #moreMenu="nzDropdownMenu">
+        <ul nz-menu>
+          <li nz-menu-item (click)="toggleReadState(selectedEmail)">
+            <span nz-icon nzType="read" aria-hidden="true"></span>
+            {{ selectedEmail.isRead ? 'Als ungelesen markieren (u)' : 'Als gelesen markieren (u)' }}
+          </li>
+          <li nz-menu-item (click)="printCurrentEmail()">
+            <span nz-icon nzType="printer" aria-hidden="true"></span> Drucken
+          </li>
+          <li nz-menu-divider></li>
+          <li nz-menu-item (click)="openSourceModal()">
+            <span nz-icon nzType="code" aria-hidden="true"></span> Quelltext anzeigen
+          </li>
+        </ul>
+      </nz-dropdown-menu>
+    </div>
+
+    <!-- AI Smart Replies (Monochrome) -->
+    @if (smartReplies && smartReplies.length > 0) {
+    <div class="smart-replies-box">
+      <div class="smart-replies-header">
+        <span><span nz-icon nzType="robot" aria-hidden="true"></span> KI-Antwortvorschläge – zum Übernehmen anklicken</span>
+        <button nz-button nzType="text" nzSize="small" (click)="dismissSmartReplies()" aria-label="Vorschläge schließen">
+          <span nz-icon nzType="close" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="smart-replies-list">
+        @for (reply of smartReplies; track $index) {
+        <div class="smart-reply-item" (click)="useSmartReply(reply)" (keydown.enter)="useSmartReply(reply)"
+          tabindex="0" role="button" aria-label="Antwortvorschlag übernehmen">
+          {{ reply }}
+        </div>
+        }
+      </div>
+    </div>
+    }
+
+    <!-- Single Clean Reading Surface -->
+    <div class="detail-body-scroll">
+      <article class="detail-card">
+        <div class="detail-header">
+          <h1 class="detail-subject">{{ selectedEmail.subject }}</h1>
+          <div class="detail-sender-row">
+            <div class="sender-info">
+              <div class="sender-name-line">
+                <span class="sender-name">{{ formatSenderName(selectedEmail.from) }}</span>
+                @if (formatSenderAddress(selectedEmail.from); as addr) {
+                  <span class="sender-address">&lt;{{ addr }}&gt;</span>
+                }
+              </div>
+              <div class="recipient-line">An: {{ formatRecipients(selectedEmail.to) }}</div>
+            </div>
+            <div class="detail-date">{{ selectedEmail.timestamp | date:'medium' }}</div>
+          </div>
+        </div>
+
+        @if (selectedEmail.actionRequired) {
+        <div class="action-banner detail-section">
+          <div class="action-banner-title">
+            <span class="tw-badge-dot rose"></span>
+            <span>Aktion erforderlich</span>
+          </div>
+          @if (selectedEmail.actionDescription) {
+            <div class="action-banner-desc">{{ selectedEmail.actionDescription }}</div>
+          }
+        </div>
+        }
+
+        <!-- Unified Monochrome AI & Translation Strip -->
+        @if ((selectedEmail.aiAnalyzed && (selectedEmail.aiPriority || selectedEmail.summary || selectedEmail.intention || selectedEmail.categories?.length)) || selectedEmail.languageCode !== 'de') {
+        <div class="ai-strip detail-section">
+          <div class="ai-strip-top">
+            <div class="ai-strip-meta">
+              <span nz-icon nzType="robot" class="muted-icon" aria-hidden="true"></span>
+              @if (selectedEmail.aiPriority) {
+                <span class="tw-badge">
+                  @if (selectedEmail.aiPriority.toLowerCase() === 'hoch') {
+                    <span class="tw-badge-dot dark"></span>
+                  }
+                  {{ selectedEmail.aiPriority }}
+                </span>
+              }
+              @for (cat of (selectedEmail.categories || []).slice(0, 3); track cat) {
+                @if (cat !== 'Keine Kategorie') {
+                  <span class="tw-badge">{{ cat }}</span>
+                }
+              }
+              @if (selectedEmail.languageName && selectedEmail.languageCode !== 'de') {
+                <span class="tw-badge">{{ selectedEmail.languageName }}</span>
+              }
+            </div>
+
+            <div class="ai-strip-actions">
+              @if (selectedEmail.languageCode !== 'de') {
+                @if (selectedEmail.aiTranslated) {
+                  <button nz-button nzSize="small" [nzType]="showTranslation ? 'primary' : 'default'" (click)="onTranslate()">
+                    <span nz-icon nzType="translation" aria-hidden="true"></span>
+                    {{ showTranslation ? 'Original' : 'Übersetzung' }}
+                  </button>
+                  <button nz-button nzSize="small" nzType="text" (click)="translateSelectedEmail()"
+                    [nzLoading]="translatingEmailId === selectedEmail.id" [disabled]="translatingEmailId !== null"
+                    nz-tooltip nzTooltipTitle="Neu übersetzen" aria-label="Neu übersetzen">
+                    <span nz-icon nzType="reload" aria-hidden="true"></span>
+                  </button>
+                } @else {
+                  <button nz-button nzSize="small" nzType="default" (click)="translateSelectedEmail()"
+                    [nzLoading]="translatingEmailId === selectedEmail.id" [disabled]="translatingEmailId !== null">
+                    <span nz-icon nzType="translation" aria-hidden="true"></span> Übersetzen
+                  </button>
+                }
+              }
+              @if (selectedEmail.summary || selectedEmail.intention) {
+                <button nz-button nzSize="small" nzType="text" (click)="toggleAiPanel()">
+                  {{ aiPanelExpanded ? 'Weniger' : 'KI-Details' }}
+                  <span nz-icon nzType="down" [class.rotated]="aiPanelExpanded" aria-hidden="true"></span>
+                </button>
+              }
+            </div>
+          </div>
+
+          @if (aiPanelExpanded && (selectedEmail.summary || selectedEmail.intention)) {
+          <div class="ai-strip-details">
+            @if (selectedEmail.summary) {
+              <div><strong>Zusammenfassung:</strong> {{ selectedEmail.summary }}</div>
+            }
+            @if (selectedEmail.intention) {
+              <div><strong>Intention:</strong> {{ selectedEmail.intention }}</div>
+            }
+          </div>
+          }
+        </div>
+        }
+
+        @if (translateError) {
+          <nz-alert nzType="warning" nzShowIcon [nzMessage]="translateError" class="detail-section"></nz-alert>
+        }
+
+        <!-- Attachments Card Grid -->
+        @if (selectedEmail.attachments; as attachments) {
+          @if (attachments.length > 0) {
+          <div class="attachments-section detail-section">
+            <div class="attachments-heading">
+              <span nz-icon nzType="paper-clip" aria-hidden="true"></span>
+              <span>Anhänge ({{ attachments.length }})</span>
+            </div>
+            <div class="attachments-grid">
+              @for (att of attachments; track att.id) {
+              <div class="attachment-card">
+                <div class="attachment-card-top">
+                  <span nz-icon [nzType]="getAttachmentIcon(att)" class="attachment-type-icon" aria-hidden="true"></span>
+                  <div class="attachment-meta">
+                    <div class="attachment-name" [title]="att.filename">
+                      {{ att.filename }}
+                      @if (attachmentSources[att.id] === 'ocr') {
+                        <span class="tw-badge">Scan</span>
+                      }
+                    </div>
+                    <div class="attachment-size">{{ (att.size / 1024) | number:'1.0-1' }} KB</div>
+                  </div>
+                  <div class="attachment-actions">
+                    @if (attachmentSources[att.id] === 'ocr' || attachmentOcrAvailable[att.id]) {
+                      <button nz-button nzSize="small" nzType="text" (click)="toggleOcrText(att.id)"
+                        [attr.aria-label]="'OCR-Text anzeigen: ' + att.filename" nz-tooltip nzTooltipTitle="OCR-Text">
+                        <span nz-icon nzType="scan" aria-hidden="true"></span>
+                      </button>
+                    }
+                    @if (attachmentOcrAvailable[att.id]) {
+                      <button nz-button nzSize="small" nzType="text" (click)="downloadOcrPdf(att)"
+                        [attr.aria-label]="'Durchsuchbares PDF: ' + att.filename" nz-tooltip nzTooltipTitle="Durchsuchbares PDF">
+                        <span nz-icon nzType="file-pdf" aria-hidden="true"></span>
+                      </button>
+                    }
+                    <button nz-button nzSize="small" nzType="text" (click)="downloadAttachment(att)"
+                      [attr.aria-label]="'Herunterladen: ' + att.filename" nz-tooltip nzTooltipTitle="Herunterladen">
+                      <span nz-icon nzType="download" aria-hidden="true"></span>
+                    </button>
+                  </div>
+                </div>
+                @if (attachmentSummaries[att.id]) {
+                  <div class="attachment-summary">
+                    <span nz-icon nzType="robot" class="muted-icon" aria-hidden="true"></span>
+                    {{ attachmentSummaries[att.id] }}
+                  </div>
+                } @else if (loadingSummaryIds.has(att.id)) {
+                  <div class="attachment-loading">
+                    <span nz-icon nzType="sync" [nzSpin]="true" aria-hidden="true"></span> KI-Zusammenfassung…
+                  </div>
+                }
+                @if (ocrTextVisible.has(att.id)) {
+                  <div class="attachment-ocr">
+                    <strong>OCR-Text:</strong>
+                    @if (loadingOcrIds.has(att.id)) {
+                      <span nz-icon nzType="sync" [nzSpin]="true" aria-hidden="true"></span> Wird geladen…
+                    } @else {
+                      <pre class="ocr-pre">{{ attachmentOcrTexts[att.id] || 'Kein OCR-Text verfügbar.' }}</pre>
+                    }
+                  </div>
+                }
+              </div>
+              }
+            </div>
+          </div>
+          }
+        }
+
+        <!-- Email Body -->
+        <div class="email-body-content">
+          @if (showTranslation && selectedEmail.aiTranslated && selectedEmail.languageCode !== 'de') {
+            @if (selectedEmail.translatedHtmlContent) {
+              <app-safe-email-content [content]="selectedEmail.translatedHtmlContent | emailFormat: 'html'"></app-safe-email-content>
+            } @else if (selectedEmail.translatedContent) {
+              <app-safe-email-content [content]="selectedEmail.translatedContent | emailFormat: 'text'" [preWrap]="true"></app-safe-email-content>
+            }
+          } @else {
+            @if (selectedEmail.htmlContent) {
+              <app-safe-email-content [content]="selectedEmail.htmlContent | emailFormat: 'html'"></app-safe-email-content>
+            } @else {
+              <app-safe-email-content [content]="selectedEmail.content | emailFormat: 'text'" [preWrap]="true"></app-safe-email-content>
+            }
+          }
+        </div>
+      </article>
+    </div>
+  </section>
+  } @else {
+  <div class="detail-empty">
+    <nz-empty nzNotFoundImage="simple" nzNotFoundContent="E-Mail zum Lesen auswählen"></nz-empty>
+    <span class="empty-hint">Mit <kbd>↑</kbd> / <kbd>↓</kbd> navigieren oder <kbd>?</kbd> für Tastaturkürzel</span>
+  </div>
+  }
+</ng-template>
+
+<!-- Compose Modal -->
+<nz-modal [(nzVisible)]="isComposeVisible" [nzFooter]="null" [nzWidth]="840" (nzOnCancel)="closeComposeModal()"
+  [nzStyle]="{ top: '20px' }">
+  <ng-container *nzModalContent>
+    @if (isComposeVisible) {
+      <app-compose [isModal]="true" [serverId]="currentServer || ''"
+        [initialState]="composeData" (cancel)="closeComposeModal()" (sendSuccess)="closeComposeModal()"></app-compose>
+    }
+  </ng-container>
+</nz-modal>
+
+<!-- Raw Source Modal -->
+<nz-modal [(nzVisible)]="isSourceModalVisible" nzTitle="E-Mail-Quelltext" [nzFooter]="null" [nzWidth]="760"
+  (nzOnCancel)="closeSourceModal()">
+  <ng-container *nzModalContent>
+    @if (selectedEmail) {
+      <pre class="source-pre">{{ selectedEmail.htmlContent || selectedEmail.content }}</pre>
+    }
+  </ng-container>
+</nz-modal>
+
+<!-- Keyboard Shortcuts Help Modal -->
+<nz-modal [(nzVisible)]="isShortcutsModalVisible" nzTitle="Tastaturkürzel" [nzFooter]="null" [nzWidth]="420"
+  (nzOnCancel)="closeShortcutsModal()">
+  <ng-container *nzModalContent>
+    <div class="shortcuts-grid">
+      <div class="shortcut-row"><span>Nächste / vorherige E-Mail</span><span><kbd>↓</kbd> <kbd>↑</kbd> oder <kbd>j</kbd> <kbd>k</kbd></span></div>
+      <div class="shortcut-row"><span>Antworten / Weiterleiten</span><span><kbd>r</kbd> / <kbd>f</kbd></span></div>
+      <div class="shortcut-row"><span>Stern setzen / entfernen</span><span><kbd>s</kbd></span></div>
+      <div class="shortcut-row"><span>Gelesen / ungelesen</span><span><kbd>u</kbd></span></div>
+      <div class="shortcut-row"><span>E-Mail löschen</span><span><kbd>Entf</kbd></span></div>
+      <div class="shortcut-row"><span>Suche fokussieren</span><span><kbd>/</kbd></span></div>
+      <div class="shortcut-row"><span>Neue Nachricht</span><span><kbd>c</kbd></span></div>
+      <div class="shortcut-row"><span>Schließen / Auswahl aufheben</span><span><kbd>Esc</kbd></span></div>
+      <div class="shortcut-row"><span>Diese Hilfe öffnen</span><span><kbd>?</kbd></span></div>
+    </div>
+  </ng-container>
+</nz-modal>

@@ -1,0 +1,111 @@
+<div class="contacts-page" role="region" aria-label="Kontaktliste">
+  <div class="contacts-card">
+    <div class="contacts-header">
+      <div class="contacts-title-group">
+        <h2 class="contacts-title">Kontakte</h2>
+        <span class="contacts-count">{{ filteredContacts.length }}</span>
+      </div>
+      <button nz-button nzType="primary" (click)="openCreateModal()">
+        <span nz-icon nzType="user-add" aria-hidden="true"></span>
+        <span>Neuer Kontakt</span>
+      </button>
+    </div>
+
+    <div class="contacts-controls">
+      <nz-input-wrapper class="contacts-search" [nzAllowClear]="true" (nzClear)="clearSearch()">
+        <span nzInputPrefix><span nz-icon nzType="search" aria-hidden="true"></span></span>
+        <input nz-input placeholder="Nach Name oder E-Mail suchen…" [ngModel]="searchQuery"
+          (ngModelChange)="onSearchChange($event)" aria-label="Kontakte durchsuchen" />
+      </nz-input-wrapper>
+
+      <div class="source-filters" role="group" aria-label="Nach Herkunft filtern">
+        <button type="button" class="filter-chip" [class.active]="sourceFilter === 'all'"
+          (click)="setSourceFilter('all')">Alle</button>
+        <button type="button" class="filter-chip" [class.active]="sourceFilter === 'manual'"
+          (click)="setSourceFilter('manual')">Manuell</button>
+        <button type="button" class="filter-chip" [class.active]="sourceFilter === 'sent'"
+          (click)="setSourceFilter('sent')">Gesendet</button>
+        <button type="button" class="filter-chip" [class.active]="sourceFilter === 'received'"
+          (click)="setSourceFilter('received')">Empfangen</button>
+      </div>
+    </div>
+
+    <nz-table
+      #contactsTable
+      [nzData]="filteredContacts"
+      [nzLoading]="loading"
+      [nzPageSize]="20"
+      [nzHideOnSinglePage]="true"
+      nzSize="small"
+      [nzNoResult]="emptyTpl">
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>E-Mail</th>
+          <th nzWidth="120px">Herkunft</th>
+          <th nzWidth="130px">Aktionen</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (contact of contactsTable.data; track contact.id) {
+        <tr>
+          <td>{{ contact.name || '–' }}</td>
+          <td>{{ contact.email }}</td>
+          <td>
+            <span class="tw-badge">{{ getSourceLabel(contact.source) }}</span>
+          </td>
+          <td>
+            <nz-space [nzSize]="4">
+              <button *nzSpaceItem nz-button nzType="text" nzSize="small" (click)="composeToContact(contact)"
+                nz-tooltip nzTooltipTitle="E-Mail schreiben" aria-label="E-Mail schreiben">
+                <span nz-icon nzType="mail" aria-hidden="true"></span>
+              </button>
+              <button *nzSpaceItem nz-button nzType="text" nzSize="small" (click)="openEditModal(contact)"
+                nz-tooltip nzTooltipTitle="Bearbeiten" aria-label="Kontakt bearbeiten">
+                <span nz-icon nzType="edit" aria-hidden="true"></span>
+              </button>
+              <button *nzSpaceItem nz-button nzType="text" nzDanger nzSize="small"
+                nz-popconfirm nzPopconfirmTitle="Kontakt wirklich löschen?"
+                nzOkText="Löschen" nzCancelText="Abbrechen"
+                (nzOnConfirm)="deleteContact(contact)"
+                nz-tooltip nzTooltipTitle="Löschen" aria-label="Kontakt löschen">
+                <span nz-icon nzType="delete" aria-hidden="true"></span>
+              </button>
+            </nz-space>
+          </td>
+        </tr>
+        }
+      </tbody>
+    </nz-table>
+
+    <ng-template #emptyTpl>
+      <nz-empty nzNotFoundContent="Keine Kontakte gefunden"></nz-empty>
+    </ng-template>
+  </div>
+</div>
+
+<nz-modal
+  [(nzVisible)]="isModalVisible"
+  [nzTitle]="editingContact ? 'Kontakt bearbeiten' : 'Neuer Kontakt'"
+  [nzOkLoading]="saving"
+  nzOkText="Speichern"
+  nzCancelText="Abbrechen"
+  (nzOnCancel)="closeModal()"
+  (nzOnOk)="saveContact()">
+  <ng-container *nzModalContent>
+    <form nz-form [formGroup]="form" nzLayout="vertical">
+      <nz-form-item>
+        <nz-form-label nzFor="contact-name">Name</nz-form-label>
+        <nz-form-control>
+          <input nz-input id="contact-name" formControlName="name" placeholder="Vor- und Nachname (optional)" />
+        </nz-form-control>
+      </nz-form-item>
+      <nz-form-item>
+        <nz-form-label nzFor="contact-email" nzRequired>E-Mail</nz-form-label>
+        <nz-form-control nzErrorTip="Bitte eine gültige E-Mail-Adresse eingeben.">
+          <input nz-input id="contact-email" formControlName="email" placeholder="name@beispiel.de" />
+        </nz-form-control>
+      </nz-form-item>
+    </form>
+  </ng-container>
+</nz-modal>
