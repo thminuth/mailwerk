@@ -1,65 +1,50 @@
-# EmailClientNgz Copilot Instructions
+# Mailwerk Frontend Copilot Instructions
 
 ## Project Overview
 
-- **Framework**: Angular 19+ (strictly Standalone Components)
-- **UI**: NG-ZORRO (Ant Design for Angular)
-- **Styling**: NG-ZORRO styles
-- **Language**: TypeScript
+- **Framework**: Angular 22 (strictly Standalone Components)
+- **UI**: NG-ZORRO 22 (Ant Design for Angular, locale `de_DE`)
+- **Desktop**: Electron 45 (`main.js`)
+- **Realtime**: Socket.IO (`ngx-socket-io`)
+- **Language**: TypeScript 6
 
 ## Architecture & Structure
 
-- **Pages**: Each feature (e.g., inbox, sent) is a folder in `src/app/pages/<feature>/` with its own `<feature>.routes.ts` for lazy loading. See [src/app/pages/inbox/inbox.routes.ts](src/app/pages/inbox/inbox.routes.ts).
-- **Services**: API/data logic in [src/app/services/](src/app/services/). All services use `providedIn: 'root'` and return `Observable<T>`.
-- **Interfaces**: All data models are in [src/app/interfaces/](src/app/interfaces/). Strict typing is enforced (see [email.interface.ts](src/app/interfaces/email.interface.ts)).
-- **Routing**: Centralized in [src/app/app.routes.ts](src/app/app.routes.ts) using `loadChildren` for feature modules.
-- **No NgModules**: Do not create or use `NgModule` files. Use standalone components and `provide*` functions only.
+- **Pages (`src/app/pages/`)**: Feature folders with lazy-loaded components/routes (`home`, `inbox`, `compose`, `contacts`, `settings`). `InboxComponent` is the unified split-view mailbox component used for all mailbox routes (`/email/:serverId/{inbox,sent,drafts,trash,spam,starred,archive,mailbox}`).
+- **Shared (`src/app/shared/`)**: `SafeEmailContentComponent` renders HTML emails inside `ViewEncapsulation.ShadowDom` and routes external links to Electron `shell.openExternal` or `window.open`.
+- **Services (`src/app/services/`)**: Singleton services (`providedIn: 'root'`, `inject()`) returning `Observable<T>` (`email.service.ts`, `imap-server.service.ts`, `contact.service.ts`, `socket-notification.service.ts`, `theme.service.ts`).
+- **Interfaces (`src/app/interfaces/`)**: Strictly typed models in `email.interface.ts` and `contact.interface.ts`.
+- **Routing (`src/app/app.routes.ts`)**: Centralized lazy loading with `withHashLocation()` for Electron compatibility.
+- **No NgModules**: Use standalone components and `provide*` providers in `src/app/app.config.ts`.
 
 ## UI & Styling
 
-- **NG-ZORRO**: Use NG-ZORRO components for all UI elements. Register icons in [src/app/app.config.ts](src/app/app.config.ts) or [icons-provider.ts](src/app/icons-provider.ts). Icons are NOT auto-loaded—add new icons to the `icons` array and import from `@ant-design/icons-angular/icons`.
-- **Global Styles**: Style load order is: `ng-zorro-antd.min.css` → `styles.css` → `app.css` (see [angular.json](angular.json)).
+- **NG-ZORRO**: Use NG-ZORRO components for UI elements. Register all icons explicitly in `src/app/app.config.ts` from `@ant-design/icons-angular/icons`.
+- **Global Styles**: Load order in `angular.json` is `ng-zorro-antd.min.css` → `src/styles.css`.
 
 ## Data & API Patterns
 
-- **API Base**: All endpoints are relative to `environment.apiUrl` (see [src/environments/environment.ts](src/environments/environment.ts)).
-- **EmailService**: Centralizes all email-related API calls (see [email.service.ts](src/app/services/email.service.ts)).
-  - Example: `getInboxEmails`, `getSentEmails`, `moveToArchive`, `moveToTrash`, etc.
-- **State**: Components fetch data via services and manage local state (see [inbox.component.ts](src/app/pages/inbox/inbox.component.ts)).
+- **API & Socket Base**: Configured via `environment.apiUrl` and `environment.socketUrl` in `src/environments/environment.ts` and `src/environments/environment.prod.ts`.
+- **EmailService**: Centralizes email, mailbox, AI, attachment/OCR, draft, outbox, and sync status API calls.
+- **Realtime**: `SocketNotificationService` handles `new-emails` and `outbox-updated` events and triggers refreshes.
 
 ## Component Patterns
 
-- **Standalone**: All components are `standalone: true` and import dependencies directly in the `imports` array.
-- **Feature Example**: [InboxComponent](src/app/pages/inbox/inbox.component.ts) and [SentComponent](src/app/pages/sent/sent.component.ts) show best practices for data fetching, selection, and bulk actions.
-- **Bulk Actions**: Use `forkJoin` for parallel API calls (see `archiveSelectedEmails`, `deleteSelectedEmails`).
+- **Standalone**: All components are `standalone: true`, prefer `ChangeDetectionStrategy.OnPush`, and use `@Input()` / `@Output()`.
+- **Templates**: Use native control flow (`@if`, `@for`, `@switch`), `async` pipe, and `[class.*]` bindings.
+- **Bulk Actions**: Use `forkJoin` for parallel API calls.
 
 ## Developer Workflow
 
-- **Start Dev Server**: `ng serve` or `npm start`
-- **Build**: `ng build` (output: `dist/email-client-ngz`)
-- **Test**: `ng test` (Karma/Jasmine)
-- **Scaffold**: Use Angular CLI for new components/routes: `ng generate component <name> --standalone`
+- **Start Dev Server**: `npm start` (`ng serve`)
+- **Build**: `npm run build` / `npm run build:prod`
+- **Electron**: `npm run electron:dev`, `npm run electron:build`, `npm run electron:dist`
+- **Test**: `npm test` (Karma/Jasmine)
+- **Scaffold**: `ng generate component <name> --standalone`
 
 ## Project-Specific Conventions
 
-- **No direct DOM manipulation**—use Angular and NG-ZORRO APIs only.
-- **No use of `any`**—all data must be strictly typed.
-- **Icons must be registered**—missing icon registration will render empty boxes.
-- **Avoid custom CSS**—prefer NGZorro styles.
-
-## Integration Points
-
-- **API**: All backend calls go through `EmailService` and are based on `environment.apiUrl`.
-- **Icons**: All icons must be explicitly imported and registered.
-- **Routing**: All navigation is via Angular Router with lazy loading.
-
-## Key Files & Examples
-
-- [src/app/pages/inbox/inbox.component.ts](src/app/pages/inbox/inbox.component.ts): Standalone component, data fetching, selection, bulk actions
-- [src/app/services/email.service.ts](src/app/services/email.service.ts): API patterns
-- [src/app/interfaces/email.interface.ts](src/app/interfaces/email.interface.ts): Data models
-- [src/app/app.config.ts](src/app/app.config.ts): Icon registration, providers
-
----
-
-If any section is unclear or incomplete, please provide feedback for further refinement.
+- **No direct DOM manipulation** outside encapsulated components—use Angular and NG-ZORRO APIs.
+- **No `any`**—strictly type all data models and API payloads.
+- **Icons must be registered** in `src/app/app.config.ts`.
+- **Prefer NG-ZORRO styles** over custom CSS.

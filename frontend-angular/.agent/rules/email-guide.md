@@ -2,85 +2,72 @@
 trigger: always_on
 ---
 
-# EmailClientNgz Instructions
+# Mailwerk Frontend Instructions
 
-## most important. do only that what you ask for. do not thinks like removing code without asking. keep your answers short and start each answer with "CLIENT". no long explaining of errors or corrections.
+## Most Important
+Do only what you are explicitly asked for. Never remove or refactor code without asking. Keep answers short, start each answer with `CLIENT`, and avoid long explanations of errors or corrections.
+
 ## Project Overview
 
-- **Framework**: Angular 21+ (strictly Standalone Components)
-- **UI**: NG-ZORRO (Ant Design for Angular)
-- **Styling**: NG-ZORRO styles
-- **Language**: TypeScript
+- **Framework**: Angular 22 (strictly Standalone Components, Zone.js with event coalescing)
+- **UI**: NG-ZORRO 22 (`ng-zorro-antd`, German locale `de_DE`)
+- **Desktop Shell**: Electron 45 (`main.js`)
+- **Realtime**: Socket.IO (`ngx-socket-io`)
+- **Language**: TypeScript 6
 
 ## Architecture & Structure
 
-- **Pages**: Each feature (e.g., inbox, sent) is a folder in `src/app/pages/<feature>/` with its own `<feature>.routes.ts` for lazy loading. See [src/app/pages/inbox/inbox.routes.ts](src/app/pages/inbox/inbox.routes.ts).
-- **Services**: API/data logic in [src/app/services/](src/app/services/). All services use `providedIn: 'root'` and return `Observable<T>`.
-- **Interfaces**: All data models are in [src/app/interfaces/](src/app/interfaces/). Strict typing is enforced (see [email.interface.ts](src/app/interfaces/email.interface.ts)).
-- **Routing**: Centralized in [src/app/app.routes.ts](src/app/app.routes.ts) using `loadChildren` for feature modules.
-- **No NgModules**: Do not create or use `NgModule` files. Use standalone components and `provide*` functions only.
+- **Pages (`src/app/pages/`)**:
+  - `home/home.component.ts` – Entry route (`''`).
+  - `inbox/inbox.component.ts` + `inbox.routes.ts` – Unified split-view mailbox page reused across `/email/:serverId/{inbox,sent,drafts,trash,spam,starred,archive,mailbox}` (with `?m=<mailbox>`). Handles date grouping, quick filters (*Ungelesen*, *Stern*, *Aktion*, *Anhänge*), bulk actions, keyboard shortcuts, AI badges/summary/priority, on-demand translation, Smart Replies, attachment summaries, and OCR preview/PDF download.
+  - `compose/compose.component.ts` – `/email/:serverId/compose` – Rich-text editor, CC/BCC, contact autocomplete, drag-&-drop attachments, local drafts, AI multi-language translation while composing, async SMTP dispatch via outbox.
+  - `contacts/contacts.component.ts` – `/contacts` – Contact list CRUD and search.
+  - `settings/imap-server-form/` + `settings.routes.ts` – `/settings/imap/add` and `/settings/imap/:id` for IMAP/SMTP account configuration.
+- **Shared Components (`src/app/shared/`)**:
+  - `safe-email-content/safe-email-content.component.ts` – Renders HTML email bodies inside `ViewEncapsulation.ShadowDom` and opens external `http(s):`/`mailto:` links via Electron `shell.openExternal` (with browser `window.open` fallback).
+- **Services (`src/app/services/`)**: All `providedIn: 'root'`, using `inject()` and RxJS `Observable<T>`/`BehaviorSubject`:
+  - `email.service.ts` – Central email/AI/draft/outbox/sync API calls, sync status polling, mailbox cache, refresh trigger, and new-arrival indicators.
+  - `imap-server.service.ts` – Mail server account configuration CRUD.
+  - `contact.service.ts` – Contact management and recipient autocomplete.
+  - `socket-notification.service.ts` – Listens to `new-emails` and `outbox-updated` Socket.IO events, refreshes views, marks new arrivals, and displays NG-ZORRO notifications.
+  - `theme.service.ts` – Persists list density (`compact` | `comfortable`) in `localStorage`.
+- **Pipes (`src/app/pipes/`)**: `email-format.pipe.ts`, `highlight.pipe.ts`.
+- **Interfaces (`src/app/interfaces/`)**: Strict TypeScript models in `email.interface.ts` and `contact.interface.ts` (plus Electron typings in `src/types/electron.d.ts`).
+- **Routing (`src/app/app.routes.ts`)**: Centralized lazy loading (`loadComponent` / `loadChildren`) with `withHashLocation()` (required for Electron `file://` builds).
+- **No NgModules**: Never create or use `NgModule` files. Use standalone components and `provide*` functions in `src/app/app.config.ts`.
 
 ## UI & Styling
 
-- **NG-ZORRO**: Use NG-ZORRO components for all UI elements. Register icons in [src/app/app.config.ts](src/app/app.config.ts) or [icons-provider.ts](src/app/icons-provider.ts). Icons are NOT auto-loaded—add new icons to the `icons` array and import from `@ant-design/icons-angular/icons`.
-- **Global Styles**: Style load order is: `ng-zorro-antd.min.css` → `styles.css` → `app.css` (see [angular.json](angular.json)).
+- **NG-ZORRO**: Use NG-ZORRO components for UI elements. Register every icon explicitly in `src/app/app.config.ts` (imported from `@ant-design/icons-angular/icons`). Missing icon registrations render empty boxes.
+- **Global Styles**: Configured in `angular.json`: `ng-zorro-antd.min.css` → `src/styles.css`. Prefer NG-ZORRO styles over heavy custom CSS.
+
+## Project Conventions & Patterns
+
+- **Components**:
+  - `standalone: true` only.
+  - Prefer `ChangeDetectionStrategy.OnPush`.
+  - Use `@Input()` / `@Output()` decorators consistently with existing components (avoid mixing signals unless requested).
+- **Templates**:
+  - Keep templates simple; no arrow functions or implicit globals (`new Date()`).
+  - Use native control flow (`@if`, `@for`, `@switch`) exclusively — do not use `*ngIf`, `*ngFor`, or `*ngSwitch`.
+  - Use the `async` pipe for observables.
+  - Prefer `[class.active]="..."` bindings over `ngClass`.
+- **Services & Typing**:
+  - Single-responsibility services with `providedIn: 'root'` and `inject()`.
+  - Strict typing — avoid `any`.
+  - No direct DOM manipulation outside encapsulated components (use Angular and NG-ZORRO APIs).
+  - Use `forkJoin` for parallel bulk API actions.
 
 ## Data & API Patterns
 
-- **API Base**: All endpoints are relative to `environment.apiUrl` (see [src/environments/environment.ts](src/environments/environment.ts)).
-- **EmailService**: Centralizes all email-related API calls (see [email.service.ts](src/app/services/email.service.ts)).
-  - Example: `getInboxEmails`, `getSentEmails`, `moveToArchive`, `moveToTrash`, etc.
-- **State**: Components fetch data via services and manage local state (see [inbox.component.ts](src/app/pages/inbox/inbox.component.ts)).
-
-## Component Patterns
-
-- **Standalone**: All components are `standalone: true` and import dependencies directly in the `imports` array.
-- **Feature Example**: [InboxComponent](src/app/pages/inbox/inbox.component.ts) and [SentComponent](src/app/pages/sent/sent.component.ts) show best practices for data fetching, selection, and bulk actions.
-- **Bulk Actions**: Use `forkJoin` for parallel API calls (see `archiveSelectedEmails`, `deleteSelectedEmails`).
-## 🧩 Project Conventions & Patterns
-- **Components**:
-  - **Standalone Only**: All new components must be `standalone: true`.
-  - **Change Detection**: Prefer `ChangeDetectionStrategy.OnPush`.
-  - **Inputs/Outputs**: Use standard decorators `@Input()` and `@Output()` (Avoid Signals).
-- **Templates**:
-  - Keep templates simple and avoid complex logic.
-  - Do not use *ngIf, *ngFor, *ngSwitch. Use native control flow (@if, @for, @switch) exclusively.
-  - Use the async pipe to handle observables.
-  - Do not assume globals like (`new Date()`) are available.
-  - Do not write arrow functions in templates (they are not supported).
-  - Use `class` bindings over `ngClass` (e.g., `[class.active]="isActive"`).
-- **Services**:
-  - Design services around a single responsibility.
-  - Use the `providedIn: 'root'` option for singleton services.
-  - Use the `inject()` function instead of constructor injection.
+- **Environments**: `environment.apiUrl` and `environment.socketUrl` in `src/environments/environment.ts` (dev) and `src/environments/environment.prod.ts` (prod).
+- **Realtime**: `SocketNotificationService` is eagerly injected in `AppComponent` so `new-emails` and `outbox-updated` listeners are active from startup.
 
 ## Developer Workflow
 
-- **Start Dev Server**: `ng serve` or `npm start`
-- **Build**: `ng build` (output: `dist/email-client-ngz`)
-- **Test**: `ng test` (Karma/Jasmine)
-- **Scaffold**: Use Angular CLI for new components/routes: `ng generate component <name> --standalone`
-
-## Project-Specific Conventions
-
-- **No direct DOM manipulation**—use Angular and NG-ZORRO APIs only.
-- **No use of `any`**—all data must be strictly typed.
-- **Icons must be registered**—missing icon registration will render empty boxes.
-- **Avoid custom CSS**—prefer NGZorro styles.
-
-## Integration Points
-
-- **API**: All backend calls go through `EmailService` and are based on `environment.apiUrl`.
-- **Icons**: All icons must be explicitly imported and registered.
-- **Routing**: All navigation is via Angular Router with lazy loading.
-
-## Key Files & Examples
-
-- [src/app/pages/inbox/inbox.component.ts](src/app/pages/inbox/inbox.component.ts): Standalone component, data fetching, selection, bulk actions
-- [src/app/services/email.service.ts](src/app/services/email.service.ts): API patterns
-- [src/app/interfaces/email.interface.ts](src/app/interfaces/email.interface.ts): Data models
-- [src/app/app.config.ts](src/app/app.config.ts): Icon registration, providers
-
----
-
-If any section is unclear or incomplete, please provide feedback for further refinement.
+- **Web dev server:** `npm start` (`ng serve`, `http://localhost:4200`)
+- **Build:** `npm run build` / `npm run build:prod`
+- **Tests:** `npm test` (Karma/Jasmine)
+- **Electron dev:** `npm run electron:dev`
+- **Electron production build / package:** `npm run electron:build`, `npm run electron:pack`, `npm run electron:dist`
+- **Scaffold:** `ng generate component <name> --standalone`

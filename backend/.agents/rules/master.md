@@ -2,10 +2,6 @@
 trigger: always_on
 ---
 
----
-trigger: always_on
----
-
 # Agenten-Verhaltensregeln
 
 ## 1. Kommunikation & Ausgabe
@@ -24,120 +20,118 @@ trigger: always_on
 - **Niemals eigenmächtig reparieren:** Melde den gefundenen Fehler stattdessen präzise im Chat.
 - Warte nach der Fehlermeldung auf die explizite Anweisung des Nutzers, bevor du fortfährst oder Änderungen vornimmst.
 
+---
 
-Instructions for mail-explorer-angular_p1 Backend
-
-## most important. do only that what you ask for. do not thinks like removing code without asking. no long explaining of errors or corrections.
+# Mailwerk Backend Instructions
 
 ## Project Overview
 
-This backend is an Express.js/TypeScript service for downloading, parsing, storing, analyzing, and translating emails from IMAP mailboxes. It exposes REST endpoints for mailbox operations and integrates with local LLMs (Ollama) for AI-powered email analysis and translation.
+Express 5 / TypeScript backend for **Mailwerk**: autonomous multi-account IMAP synchronization, asynchronous SMTP dispatch (Outbox queue), SQLite3 storage (WAL mode), multi-provider LLM analysis & translation (Ollama / Mistral / OpenRouter / Gemini), OCR attachment processing, real-time Socket.IO events, drafts, and contact management.
 
 ## Key Components
 
-- **index.ts**: Main entry, sets up Express, loads environment, registers routes, and error handling.
-- **controllers/email-downloader.controller.ts**: Orchestrates email download, parsing, and DB storage. Handles mailbox-specific logic, attachment processing, and triggers AI analysis after download.
-- **controllers/email-storage.ts**: All database CRUD operations for emails, attachments, AI analysis results, and translations.
-- **controllers/email-imap.ts**: Low-level IMAP connection handling. Saves emails, HTML, and attachments to the filesystem under `data/{server}/`.
-- **controllers/email-sender.controller.ts**: Sends emails via SMTP/Nodemailer.
-- **services/email-analysis-queue.ts**: Background queue that processes emails sequentially through AI analysis (DocumentAnalyzerService) and then auto-translates non-German emails (TranslationService).
-- **services/translation.service.ts**: 3-phase HTML translation: extracts text nodes from HTML (cheerio), translates via LLM, rebuilds HTML with translated text.
-- **services/ollama-manager/model-manager.ts**: Manages Ollama LLM client, model registry (translategemma for translation, qwen3:1.7b for analysis), preloading, and GPU memory.
-- **document-analyzer.ts**: Single-pass LLM analysis of email content: extracts language, categories, intention, and summary. Auto-translates non-German text internally before categorization.
-- **db.ts**: Multi-database SQLite3 setup. One master DB for server configs, one DB per email server. Auto-migrates on startup.
-- **[Unused/Archived in src/unused/]**:
-  - `controllers/translation.controller.ts`: REST controller for on-demand translation requests (unused).
-  - `services/attachment-processor.service.ts`: Processes attachments with LLM integration (unused).
+- **src/index.ts**: Entry point. Acquires single-instance lock (`acquireInstanceLock`), configures Express 5, Swagger (`/api-docs`), `/health` (local LAN only), `/temp`, mounts routes, initializes Socket.IO, preloads LLM models, and starts background workers (sync scheduler, AI recovery ticker, outbox worker, one-time contact backfill). Includes global `ECONNRESET` guards and centralized error middleware.
+- **src/container.ts**: Central DI container instantiating `emailStorage`, `emailImap`, `emailDownloaderController`, `emailSenderController`, `draftController`, and `emailAiController`.
+- **src/db.ts**: Multi-database SQLite3 manager (`busyTimeout = 5000`, `PRAGMA journal_mode = WAL`, deduplicated server DB opens, auto-migrations & views):
+  - `data/master.db`: `email_servers`, `outbox`
+  - `data/contacts.db`: `contacts`, `contact_meta`
+  - `data/server_<name>.db`: `emails`, `attachments`, `drafts`, `ai_analysis`, `attachment_ocr`, `schema_meta`
+- **Controllers (`src/controllers/`)**:
+  - `email-downloader.controller.ts`: IMAP download orchestration, `mailparser` parsing, DB/file storage, attachment persistence, automatic contact capture.
+  - `email-storage.ts`: SQLite CRUD for emails, attachments, server configs, AI analysis, translations, OCR cache, flags, move/delete, and search.
+  - `email-imap.ts`: Low-level `imapflow` operations (fetch, read/flag sync, move, delete, append to Sent).
+  - `email-sender.controller.ts`: SMTP/Nodemailer dispatch, Sent-folder append, and contact capture.
+  - `draft.controller.ts`: CRUD for locally stored email drafts per server DB.
+  - `email-ai.controller.ts`: On-demand AI features (Smart Replies, on-demand email translation, attachment summary, OCR text, searchable OCR PDF).
+- **Services (`src/services/`)**:
+  - `sync-graph.ts`: LangGraph (`@langchain/langgraph`) fan-out/fan-in sync workflow (`loadServers` → parallel `downloadServer` via `Send` → `summarize`), scheduled periodically (`SYNC_INTERVAL_MINUTES`, default 10).
+  - `email-analysis-queue.ts`: Per-server async AI pipeline (`EmailAnalysisQueueManager`) with DB-persisted retry state (`ai_attempts`, `ai_next_retry_at`, `ai_error_*`, `ai_eligible`), 60s recovery ticker, and Socket.IO `new-emails` notifications on idle.
+  - `analysis-error.ts`: Error classification (`llm_unavailable`, `llm_timeout`, `network`, `invalid_response`, `incomplete_response`, `database`, `internal`) and exponential backoff retry policies.
+  - `ollama-manager/model-manager.ts`: Multi-provider LangChain chat model registry (`ollama`, `mistral`, `openrouter`, `gemini`) with two roles: `analyzing` (default `batiai/gemma4-e2b:q4`) and `translation` (default `translategemma:latest`). Native `ollama` client is used exclusively for GPU management (`ps`, preload, unload; 5-minute timeout).
+  - `translation.service.ts`: Multi-language text translation for email composition (`POST /api/translate`).
+  - `smart-reply.service.ts`: Generates up to 3 short German reply suggestions using the `analyzing` model role.
+  - `attachment-summary.service.ts`: Text extraction (`pdf-parse`, `mammoth`, plain text), OCR pipeline (`pdftoppm`, `tesseract` `deu+eng`, `ocrmypdf` sandwich PDFs cached in `attachment_ocr`), and LLM summaries cached in `ai_analysis`.
+  - `outbox.service.ts`: Persistent async SMTP outbox worker (`master.db`, attachments under `data/outbox/<id>/`, up to 3 retries with exponential backoff, emits `outbox-updated`).
+  - `contact.service.ts`: Separate `contacts.db` with automatic capture, `noreply`/`mailer-daemon` filtering, and one-time backfill from existing server DBs.
+  - `socket.service.ts`: Socket.IO server emitting `new-emails` and `outbox-updated`.
+- **AI Analysis (`src/document-analyzer.ts` & `src/prompts/analyzer.promptsv3.ts`)**: Dedicated language detection + structured JSON analysis (language, Group A/B categories, priority, action required + description, 2-sentence German summary) + separate chunked HTML/text translation via `cheerio` and the `translation` model role.
+- **Utilities & Scripts**:
+  - `src/utils/async-handler.ts`, `src/utils/errors.ts` (`AppError` hierarchy)
+  - `src/utils/email-file-storage.ts` (`STORE_EMAIL_FILES`: DB is canonical; JSON/HTML snapshots default on in dev, off in prod)
+  - `src/utils/instance-guard.ts` (single-instance lock `data/.backend-instance.lock`; disable via `ALLOW_MULTIPLE_INSTANCES=1`)
+  - `scripts/cleanup-orphan-files.ts` (`npm run cleanup:orphans` / `npm run cleanup:orphans:apply`)
 
 ## Routes
 
-- `/api/client` → email-client.routes.ts (servers, mailboxes, emails, attachments)
-- `/api/download` → mailbox-server.routes.ts (download inbox, sent, drafts, spam, all, custom mailbox)
-- `/api/config` → server-config.routes.ts (CRUD for email server configurations)
-- `/api/email` → email-sender.routes.ts (send emails via SMTP)
+- `/api/client` → `draft.routes.ts` (mounted first) + `email-client.routes.ts` (servers, mailboxes, emails, search, read/flag/move/delete, attachments, smart-replies, on-demand translate, attachment summary/OCR/OCR-PDF, drafts CRUD)
+- `/api/download` → `mailbox-server.routes.ts` (`check-setup`, `list-mailboxes`, `download-all`, `/:mailbox`)
+- `/api/config` → `server-config.routes.ts` (`/settings` CRUD)
+- `/api/email` → `email-sender.routes.ts` (`POST /send` with rate limit & multer attachments → outbox, `GET /outbox`, `DELETE /outbox/:id`)
+- `/api/sync` → `sync-status.routes.ts` (`GET /status`)
+- `/api/translate` → `translate.routes.ts` (`POST /` multi-language compose translation)
+- `/api/contacts` → `contact.routes.ts` (CRUD + `POST /backfill`)
+- `/api-docs` → Swagger/OpenAPI UI, `/health` → local LAN health check
 
-## Database Schema (per server DB)
+## Database Schema
 
-### emails table
+### `master.db`
+- `email_servers`: IMAP/SMTP credentials, `secure`, `is_default`, `mailboxes` (JSON)
+- `outbox`: `id`, `server_name`, `from_address`, `to_address`, `cc_address`, `bcc_address`, `subject`, `content`, `html_content`, `original_content`, `translation_language`, `sent_content`, `attachment_paths`, `status`, `attempts`, `next_attempt_at`, `last_error`, `message_id`, `created_at`, `sent_at`
 
-Core: `id`, `message_id`, `from_address`, `from_name`, `to_address`, `cc_address`, `bcc_address`, `subject`, `received_date`, `content`, `html_content`, `file_path`, `mailbox`, `mailserver`
-Flags: `has_text_content`, `has_html_content`, `has_attachments`, `is_read`, `is_flagged`
-Threading: `reply_to`, `in_reply_to`, `references_ids`
-AI Analysis: `ai_language_code`, `ai_language_name`, `ai_categories` (JSON), `ai_intention`, `ai_summary`, `ai_analyzed` (0/1)
-Translation: `translated_content`, `translated_html_content`, `ai_translated` (0/1)
+### `contacts.db`
+- `contacts`: `id`, `email` (UNIQUE), `name`, `source`, `use_count`, `last_used_at`
+- `contact_meta`: key/value metadata (e.g., backfill marker)
 
-### attachments table
+### `server_<name>.db` (per configured mail server)
+- `emails` (`UNIQUE(message_id, mailbox)`):
+  - Core: `id`, `message_id`, `uid`, `from_address`, `from_name`, `to_address`, `cc_address`, `bcc_address`, `subject`, `received_date`, `content`, `html_content`, `file_path`, `mailbox`, `mailserver`
+  - Flags: `has_text_content`, `has_html_content`, `has_attachments`, `is_read`, `is_flagged`
+  - Threading: `reply_to`, `in_reply_to`, `references_ids`
+  - AI Analysis: `ai_language_code`, `ai_language_name`, `ai_categories` (JSON), `ai_intention`, `ai_priority`, `ai_action_required`, `ai_action_description`, `ai_summary`, `ai_analyzed` (0/1), `ai_eligible` (0/1)
+  - Translation: `translated_content`, `translated_html_content`, `ai_translated` (0/1)
+  - Retry tracking: `ai_attempts`, `ai_next_retry_at`, `ai_error_code`, `ai_error_message`, `ai_last_error_at`
+- `attachments`: `id`, `email_id` (FK), `file_name`, `file_path`, `mime_type`, `size`, `created_at`
+- `drafts`: `id`, `to_address`, `cc_address`, `bcc_address`, `subject`, `content`, `html_content`, `created_at`, `updated_at`
+- `ai_analysis`: `id`, `email_id` (FK), `attachment_id` (FK), `summary`, `category`, `translation`, `raw_output`, `original_text`, `translated_text`, `source_language`, `target_language`, `created_at`
+- `attachment_ocr`: `id`, `attachment_id` (UNIQUE FK), `ocr_text`, `pages`, `lang`, `engine`, `sandwich_path`, `created_at`
+- `schema_meta`: migration markers (e.g., `ai_eligibility_cutoff`)
+- Views: `emails_inbox`, `emails_sent`, `emails_trash`, `emails_spam`, `emails_drafts`, `emails_archive`
 
-`id`, `email_id` (FK), `file_name`, `file_path`, `mime_type`, `size`, `created_at`
+## AI Analysis Categories & Priority
 
-### ai_analysis table
-
-`id`, `email_id` (FK), `attachment_id` (FK), `summary`, `category`, `translation`, `raw_output`, `original_text`, `translated_text`, `source_language`, `target_language`, `created_at`
-
-## Data Flow
-
-1. API call (e.g., `/api/download/download-all?server=t70labs`) triggers controller.
-2. Controller connects to IMAP, fetches emails, parses with `mailparser`, stores in SQLite DB and filesystem (`data/{server}/emails/`, `data/{server}/html/`, `data/{server}/attachments/`).
-3. After download, `emailAnalysisQueue.recoverUnfinishedJobs()` is triggered in background.
-4. Queue processes each unanalyzed email: sends content to `DocumentAnalyzerService` (qwen3:1.7b) which returns language, categories, intention, summary.
-5. If email is not in German (`ai_language_code !== 'de'`), `TranslationService` auto-translates content and HTML to German and stores result in DB.
-
-## AI Analysis Categories
-
-Categories are split into two mutually exclusive groups:
-
-- **Group A (Context)**: Exactly one of `Privat` or `Geschäftlich`
-- **Group B (Content)**: At least one of `Rechnung`, `Information`, `Vertrag`, `Werbung`, `Sonstiges`
+- **Group A (Context)**: Exactly one of `Privat` | `Geschäftlich`
+- **Group B (Content)**: Exactly one of `Rechnung` | `Information` | `Vertrag` | `Werbung` | `Sonstiges`
+- **Priority**: `Hoch` | `Normal` | `Niedrig`
 
 ## Developer Workflows
 
-- **Start in dev mode:**
-  ```
-  npm run dev
-  ```
-- **Build for production:**
-  ```
-  npm run build
-  npm start
-  ```
-- **Environment:**
-  - Requires `.env` with IMAP/SMTP credentials and `OLLAMA_BASE_URL`.
-- **DB:**
-  - SQLite DBs auto-migrate on startup. Files in `data/` directory: `master.db` + `server_{name}.db`.
-- **Reset AI analysis:**
-  ```
-  sqlite3 data/server_{name}.db "UPDATE emails SET ai_analyzed = 0, ai_translated = 0;"
+- **Dev server (hot-reload):** `npm run dev`
+- **Build & start:** `npm run build && npm start`
+- **Tests (Jest):** `npm test`
+- **Orphan file cleanup:** `npm run cleanup:orphans` (dry-run) / `npm run cleanup:orphans:apply`
+- **Environment (`.env`):** `PORT` (default `3000`), `SYNC_INTERVAL_MINUTES` (default `10`), `STORE_EMAIL_FILES`, `ALLOW_MULTIPLE_INSTANCES`, `OLLAMA_BASE_URL`, `OLLAMA_API_KEY`, `OLLAMA_MAX_TOKENS`, `OLLAMA_NUM_CTX`, `PROVIDER_ANALYSIS`, `MODEL_ANALYSIS`, `PROVIDER_TRANSLATION`, `MODEL_TRANSLATION`, `MISTRAL_API_KEY`, `OPENROUTER_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`.
+- **Reset AI analysis for a server:**
+  ```bash
+  sqlite3 data/server_<name>.db "UPDATE emails SET ai_analyzed = 0, ai_translated = 0, ai_attempts = 0, ai_next_retry_at = NULL;"
   ```
 
 ## Project Conventions
 
-- All business logic is in controllers/services, not in routes.
-- Dependency Injection: Controllers and services are instantiated and managed centrally in `src/container.ts`. Routes import their controller instances from this container.
-- Use async/await for all DB and IO operations.
-- Emails, HTML, and attachments are stored in `data/{server}/` on the filesystem.
-- LLM integration is modular: `ollama-manager/model-manager.ts` manages all models centrally.
-- Models: `qwen3:1.7b` (analysis/tagging), `translategemma:latest` (translation).
-- Ollama client uses a 5-minute fetch timeout to handle slow LLM responses.
-- Error handling: Centralized in Express middleware (see `index.ts`). Routes use `asyncHandler` and controllers throw custom error classes (`AppError` subclasses from `src/utils/errors.ts`) instead of manual try-catch blocks.
-- Use `sanitizeText()` in controller before DB insert.
-- Analysis queue is fail-safe: translation errors don't block the queue.
+- Keep business logic in controllers/services, never in route handlers.
+- Instantiate shared controllers/services centrally in `src/container.ts`.
+- Use `async/await` for all DB and I/O operations.
+- Wrap Express routes in `asyncHandler` and throw `AppError` subclasses from `src/utils/errors.ts`.
+- Route all LLM chat calls through `src/services/ollama-manager/model-manager.ts`.
+- SQLite DB is the canonical email store; attachments live under `data/<server>/attachments/`.
+- Analysis queue and outbox are restart-safe and DB-backed; transient errors use classified retry backoff.
 
 ## Integration Points
 
-- **IMAP:** via `imapflow`.
-- **SMTP:** via `Nodemailer`.
-- **LLM:** via `ollama` (native API client, NOT langchain).
-- **HTML Parsing:** via `cheerio`.
-- **DB:** via `sqlite3`.
-- **PDF:** via `pdf-parse`.
-- **DOCX:** via `mammoth`.
-
-## Examples
-
-- To add a new mailbox type, extend controller and add a route in `routes/mailbox-server.routes.ts`.
-- To add a new attachment processor, create a new `attachment-processor.service.[provider].ts` and update controller logic.
-- To add a new AI analysis field, add a column to `db.ts` migrations, update `email-storage.ts`, and extend `document-analyzer.ts` prompt.
-
----
-
-If you are unsure about a workflow or pattern, check the referenced files for concrete examples. Ask for feedback if any section is unclear or incomplete.
+- **IMAP:** `imapflow`
+- **Email Parsing:** `mailparser`
+- **SMTP:** `nodemailer`
+- **LLM & Workflows:** `@langchain/core`, `@langchain/langgraph`, `@langchain/ollama`, `@langchain/mistralai`, `@langchain/openai`, `@langchain/google-genai`, plus `ollama` (GPU management)
+- **HTML Parsing:** `cheerio`
+- **DB:** `sqlite3` (WAL mode)
+- **Realtime:** `socket.io`
+- **Documents & OCR:** `pdf-parse`, `mammoth`, `pdftoppm`, `tesseract`, `ocrmypdf`
